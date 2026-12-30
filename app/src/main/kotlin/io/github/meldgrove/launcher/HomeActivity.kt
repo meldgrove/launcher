@@ -1,0 +1,379 @@
+package io.github.meldgrove.launcher
+
+import android.app.Activity
+import android.app.ActivityOptions
+import android.app.role.RoleManager
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.text.format.DateFormat
+import android.view.LayoutInflater
+import android.view.View
+import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextClock
+import android.widget.TextView
+import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import java.text.Collator
+
+/** The home page and, on top of it, the list of all apps. */
+class HomeActivity : Activity(), LetterStrip.Listener {
+    private val store get() = (application as LauncherApp).store
+    private val repository get() = (application as LauncherApp).repository
+    private val collator = Collator.getInstance()
+
+    private lateinit var home: View
+    private lateinit var favorites: LinearLayout
+    private lateinit var favoritesHint: View
+    private lateinit var setHome: View
+    private lateinit var allApps: View
+    private lateinit var list: ListView
+    private lateinit var empty: View
+    private lateinit var searchField: EditText
+    private lateinit var searchClear: View
+    private lateinit var strip: LetterStrip
+    private lateinit var bubble: TextView
+    private lateinit var adapter: AppListAdapter
+
+    private var sections: List<Section> = emptyList()
+    private var sheet: Sheet? = null
+    private var isDefaultHome = false
+    private var keyboardOpen = false
+    private val headerSpace by lazy { resources.getDimensionPixelSize(R.dimen.header_space) }
+    private val headerHeight by lazy { resources.getDimensionPixelSize(R.dimen.header_height) }
+    private val rowHeight by lazy { resources.getDimensionPixelSize(R.dimen.row_height) }
+
+    /** An app was opened from the list: come back to the home page, not to the list. */
+    private var resetWhenHidden = false
+
+    private val refresh: () -> Unit = ::render
+    private val goHome = OnBackInvokedCallback { showHome() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.isNavigationBarContrastEnforced = false
+        setContentView(R.layout.home)
+        home = findViewById(R.id.home)
+        favorites = findViewById(R.id.favorites)
+        favoritesHint = findViewById(R.id.favorites_hint)
+        setHome = findViewById(R.id.set_home)
+        allApps = findViewById(R.id.all_apps)
+        list = findViewById(R.id.list)
+        empty = findViewById(R.id.empty)
+        searchField = findViewById(R.id.search_field)
+        searchClear = findViewById(R.id.search_clear)
+        strip = findViewById(R.id.strip)
+        bubble = findViewById(R.id.bubble)
+
+        findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            keyboardOpen = insets.isVisible(WindowInsets.Type.ime())
+            updateStrip()
+            WindowInsets.CONSUMED
+        }
+
+        val datePattern = DateFormat.getBestDateTimePattern(resources.configuration.locales[0], "EEEEdMMMM")
+        findViewById<TextClock>(R.id.date).apply {
+            format12Hour = datePattern
+            format24Hour = datePattern
+        }
+
+        adapter = AppListAdapter(this, repository::icon, ::open, ::showOptions)
+        list.adapter = adapter
+        list.itemsCanFocus = true
+
+        home.setOnLongClickListener { showSettings(); true }
+        home.accessibilityDelegate = OptionsHint
+        setHome.setOnClickListener { requestHomeRole() }
+        findViewById<View>(R.id.search_button).setOnClickListener { showSearch() }
+        searchClear.setOnClickListener { searchField.text.clear() }
+        searchField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                renderList()
+                list.setSelection(0)
+            }
+        })
+        searchField.setOnEditorActionListener { view, action, _ ->
+            val first = adapter.rows.firstOrNull()
+            if (action == EditorInfo.IME_ACTION_GO && searching && first != null) open(first, view)
+            true
+        }
+        strip.listener = this
+        strip.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> list.post(::alignList) }
+        repository.addListener(refresh)
+        render()
+    }
+
+    override fun onDestroy() {
+        repository.removeListener(refresh)
+        sheet?.dismiss()
+        super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val isDefault = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
+        // Private Space is only visible to the home app.
+        if (isDefault != isDefaultHome) repository.reload()
+        isDefaultHome = isDefault
+        setHome.visibility = if (isDefault) View.GONE else View.VISIBLE
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (resetWhenHidden) showHome()
+    }
+
+    /** The home button or gesture. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        sheet?.dismiss()
+        showHome()
+    }
+
+    // Switching between the two pages
+
+    private fun showHome() {
+        resetWhenHidden = false
+        if (allApps.visibility != View.VISIBLE) return
+        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(goHome)
+        hideKeyboard()
+        searchField.text.clear()
+        list.setSelection(0)
+        strip.reset()
+        allApps.visibility = View.INVISIBLE
+        home.visibility = View.VISIBLE
+        fadeIn(home)
+    }
+
+    private fun showAllApps() {
+        if (allApps.visibility == View.VISIBLE) return
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, goHome)
+        home.visibility = View.INVISIBLE
+        allApps.visibility = View.VISIBLE
+        fadeIn(allApps)
+    }
+
+    private fun fadeIn(view: View) {
+        view.alpha = 0f
+        view.animate().alpha(1f).setDuration(120)
+    }
+
+    private fun showSearch() {
+        showAllApps()
+        searchField.requestFocus()
+        getSystemService(InputMethodManager::class.java).showSoftInput(searchField, 0)
+    }
+
+    private fun hideKeyboard() {
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(searchField.windowToken, 0)
+        searchField.clearFocus()
+    }
+
+    // Letters
+
+    override fun onLetter(index: Int, y: Float) {
+        val section = sections.getOrNull(index) ?: return
+        showAllApps()
+        hideKeyboard()
+        adapter.highlight(section.letter, list)
+        val position = adapter.rows.indexOf(Row.Header(section.letter))
+        // The letter's apps appear beside the finger, moved up as far as needed
+        // to show all of them. The list starts level with the first letter.
+        val lowest = list.height - list.paddingBottom - headerHeight - section.apps.size * rowHeight
+        val top = (strip.top - home.top + y - headerSpace).toInt().coerceAtMost(lowest).coerceAtLeast(0)
+        if (position >= 0) list.setSelectionFromTop(position, top - list.paddingTop)
+        bubble.text = section.letter
+        bubble.visibility = View.VISIBLE
+        bubble.translationY = strip.top - bubble.top + y
+    }
+
+    /** Starts the list level with the first letter, or at the top for search results. */
+    private fun alignList() {
+        val top = if (strip.visibility == View.VISIBLE) strip.top - home.top + strip.lettersTop.toInt() - headerSpace else 0
+        val space = maxOf(top, resources.getDimensionPixelSize(R.dimen.list_space))
+        if (list.paddingTop == space) return
+        list.setPadding(0, space, 0, list.paddingBottom)
+        list.setSelection(0)
+    }
+
+    private fun updateStrip() {
+        strip.visibility = if (searching || keyboardOpen) View.INVISIBLE else View.VISIBLE
+        alignList()
+    }
+
+    override fun onLetterReleased() {
+        adapter.highlight(null, list)
+        bubble.visibility = View.INVISIBLE
+    }
+
+    // Content
+
+    private val searching get() = searchField.text.isNotBlank()
+
+    private fun render() {
+        val catalog = repository.catalog
+        val hidden = store.hidden.toSet()
+        sections = sectionsOf(catalog.apps.filter { it.key !in hidden }, collator)
+        renderFavorites(catalog)
+        renderList()
+    }
+
+    private fun renderFavorites(catalog: Catalog) {
+        val apps = store.favorites.mapNotNull(catalog::get)
+        favorites.removeAllViews()
+        for (app in apps) {
+            val row = LayoutInflater.from(this).inflate(R.layout.row_favorite, favorites, false)
+            bindApp(row, app, repository.icon(app.key))
+            row.setOnClickListener { launch(app, it) }
+            row.setOnLongClickListener { showOptions(Row.App(app, null)) }
+            row.accessibilityDelegate = OptionsHint
+            favorites.addView(row)
+        }
+        favoritesHint.visibility = if (catalog.loaded && apps.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun renderList() {
+        val catalog = repository.catalog
+        adapter.rows = if (searching) {
+            search(sections.flatMap { it.apps }, searchField.text.toString(), collator).map { Row.App(it, null) }
+        } else {
+            buildList {
+                for (section in sections) {
+                    add(Row.Header(section.letter))
+                    section.apps.mapTo(this) { Row.App(it, section.letter) }
+                }
+                val space = catalog.privateSpace
+                if (space != null && !(space.locked && space.hideWhenLocked)) {
+                    add(Row.Private(space))
+                    catalog.privateApps.mapTo(this) { Row.App(it, null) }
+                }
+                add(Row.Settings)
+            }
+        }
+        strip.letters = sections.map { it.letter }
+        updateStrip()
+        searchClear.visibility = if (searchField.text.isEmpty()) View.GONE else View.VISIBLE
+        empty.visibility = if (searching && adapter.rows.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    // Actions
+
+    private fun open(row: Row, view: View) {
+        when (row) {
+            is Row.App -> launch(row.app, view)
+            is Row.Private -> if (!repository.setPrivateSpaceLocked(row.space, !row.space.locked)) say(R.string.cannot_do)
+            Row.Settings -> showSettings()
+            is Row.Header -> Unit
+        }
+    }
+
+    private fun launch(app: AppEntry, view: View) {
+        hideKeyboard()
+        if (repository.launch(app, view)) {
+            resetWhenHidden = true
+        } else {
+            Toast.makeText(this, getString(R.string.cannot_open, app.label), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showOptions(row: Row): Boolean {
+        when (row) {
+            is Row.App -> showAppOptions(row.app)
+            is Row.Private -> {
+                val settings = repository.privateSpaceSettings() ?: return false
+                show(Sheet(this, getString(R.string.private_space))) {
+                    action(getString(R.string.private_settings)) {
+                        // The system owns this intent; Android asks senders to allow the start.
+                        val options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE,
+                        )
+                        attempt { startIntentSender(settings, null, 0, 0, 0, options.toBundle()) }
+                    }
+                }
+            }
+            Row.Settings -> showSettings()
+            is Row.Header -> return false
+        }
+        return true
+    }
+
+    private fun showAppOptions(app: AppEntry) = show(Sheet(this, app.label)) {
+        // Names of private apps must not stay visible once the space is locked.
+        if (!app.isPrivate) {
+            val shown = store.favorites.filter { repository.catalog[it] != null }
+            val index = shown.indexOf(app.key)
+            if (index < 0) {
+                change(R.string.add_favorite) { store.addFavorite(app.key) }
+            } else {
+                if (index > 0) change(R.string.move_up) { store.swapFavorites(app.key, shown[index - 1]) }
+                if (index < shown.lastIndex) change(R.string.move_down) { store.swapFavorites(app.key, shown[index + 1]) }
+                change(R.string.remove_favorite) { store.removeFavorite(app.key) }
+            }
+            change(R.string.hide) { store.hide(app.key) }
+        }
+        action(getString(R.string.app_info)) { if (!repository.showInfo(app)) say(R.string.cannot_do) }
+        if (app.canUninstall) {
+            action(getString(R.string.uninstall)) { attempt { startActivity(repository.uninstallIntent(app)) } }
+        }
+    }
+
+    private fun Sheet.change(label: Int, edit: () -> Unit) = action(getString(label)) {
+        edit()
+        render()
+    }
+
+    private fun showSettings() {
+        val version = packageManager.getPackageInfo(packageName, 0).versionName
+        show(Sheet(this, getString(R.string.settings), getString(R.string.about, version))) {
+            val hidden = store.hidden.mapNotNull { repository.catalog[it] }
+            if (hidden.isNotEmpty()) action(getString(R.string.hidden_apps)) { showHidden(hidden) }
+            action(getString(if (isDefaultHome) R.string.choose_home else R.string.set_home)) {
+                if (isDefaultHome) attempt { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } else requestHomeRole()
+            }
+        }
+    }
+
+    private fun showHidden(hidden: List<AppEntry>) =
+        show(Sheet(this, getString(R.string.hidden_apps), getString(R.string.hidden_hint))) {
+            for (app in sortedByLabel(hidden, collator)) {
+                action(app.label) {
+                    store.unhide(app.key)
+                    render()
+                }
+            }
+        }
+
+    @Suppress("DEPRECATION") // The result is read in onResume.
+    private fun requestHomeRole() = attempt {
+        startActivityForResult(
+            getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME), 0,
+        )
+    }
+
+    private fun show(next: Sheet, build: Sheet.() -> Unit) {
+        sheet?.dismiss()
+        next.build()
+        next.show()
+        sheet = next
+    }
+
+    private fun attempt(action: () -> Unit) {
+        runCatching(action).onFailure { say(R.string.cannot_do) }
+    }
+
+    private fun say(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+}

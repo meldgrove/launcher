@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Launcher</string>
+    <string name="search">Apps suchen</string>
+    <string name="search_clear">Suche leeren</string>
+    <string name="search_empty">Keine App mit diesem Namen</string>
+    <string name="favorites_empty">Über die Buchstaben streichen zeigt alle Apps. Eine App gedrückt halten, um sie auf diese Seite zu legen.</string>
+    <string name="set_home">Als Start-App festlegen</string>
+    <string name="choose_home">Start-App auswählen</string>
+    <string name="letters">App-Buchstaben</string>
+    <string name="options">Optionen</string>
+    <string name="work_label">%1$s (Arbeit)</string>
+    <string name="add_favorite">Zu Favoriten hinzufügen</string>
+    <string name="remove_favorite">Aus Favoriten entfernen</string>
+    <string name="move_up">Nach oben</string>
+    <string name="move_down">Nach unten</string>
+    <string name="hide">App ausblenden</string>
+    <string name="app_info">App-Info</string>
+    <string name="uninstall">Deinstallieren</string>
+    <string name="hidden_apps">Ausgeblendete Apps</string>
+    <string name="hidden_hint">App antippen, um sie wieder anzuzeigen.</string>
+    <string name="settings">Launcher-Einstellungen</string>
+    <string name="about">Version %1$s. Funktioniert ohne Internetzugriff.</string>
+    <string name="private_space">Vertrauliches Profil</string>
+    <string name="private_unlock">Gesperrt. Zum Entsperren tippen.</string>
+    <string name="private_lock">Entsperrt. Zum Sperren tippen.</string>
+    <string name="private_settings">Einstellungen für das vertrauliche Profil</string>
+    <string name="cannot_open">%1$s lässt sich nicht öffnen</string>
+    <string name="cannot_do">Das geht auf diesem Handy nicht</string>
+</resources>

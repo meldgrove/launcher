@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="page">#0A0A0A</color>
+    <color name="text">#FAFAFA</color>
+    <color name="muted">#A1A1A1</color>
+    <color name="sheet">#171717</color>
+    <color name="surface">#262626</color>
+    <color name="pressed">#24FFFFFF</color>
+    <color name="accent">#7CC9B8</color>
+    <color name="on_accent">#0A0A0A</color>
+</resources>
