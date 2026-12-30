@@ -521,9 +521,14 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         view.accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                 OptionsHint.onInitializeAccessibilityNodeInfo(host, info)
-                info.addAction(
-                    AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, getString(shortcut.openLabel)),
-                )
+                if (store.isOff(shortcut)) {
+                    info.isClickable = false
+                    info.removeAction(AccessibilityAction.ACTION_CLICK)
+                } else {
+                    info.addAction(
+                        AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, getString(shortcut.openLabel)),
+                    )
+                }
             }
         }
     }
@@ -539,6 +544,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         store.chosen(shortcut)?.let(repository.catalog::get) ?: repository.appsFor(shortcut).singleOrNull()
 
     private fun openShortcut(shortcut: Shortcut, view: View) {
+        if (store.isOff(shortcut)) return
         // Just started: the apps are there in a moment.
         if (!repository.catalog.loaded) return
         val app = appFor(shortcut)
@@ -546,23 +552,27 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     }
 
     /**
-     * Offers the fitting apps first. Opens the chosen one from the view
+     * Offers none and the fitting apps first. Opens the chosen one from the view
      * [launchFrom], or goes back to the settings if there is none.
      */
     private fun chooseShortcut(shortcut: Shortcut, launchFrom: View?) {
         val fromSettings = launchFrom == null
         val fitting = repository.appsFor(shortcut)
-        if (fitting.isEmpty() && !fromSettings) return chooseAnyApp(shortcut, launchFrom, onBack = null)
         val chosen = store.chosen(shortcut)?.let(repository.catalog::get)
+        val off = store.isOff(shortcut)
         val sheet = shortcutSheet(shortcut, if (fromSettings) ::showSettings else null)
         show(sheet, inSettings = fromSettings) {
+            action(getString(R.string.none), off) {
+                store.turnOff(shortcut)
+                if (fromSettings) showSettings()
+            }
             for (app in (fitting + listOfNotNull(chosen)).distinct()) {
                 app(app, repository.icon(app.key), app == chosen) { choose(shortcut, app, launchFrom) }
             }
             if (fromSettings) {
                 val only = fitting.singleOrNull()
                 val label = if (only == null) getString(R.string.ask_next_time) else getString(R.string.automatic, only.label)
-                action(label, chosen == null) {
+                action(label, chosen == null && !off) {
                     store.choose(shortcut, null)
                     showSettings()
                 }
@@ -573,7 +583,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         }
     }
 
-    private fun chooseAnyApp(shortcut: Shortcut, launchFrom: View?, onBack: (() -> Unit)?) =
+    private fun chooseAnyApp(shortcut: Shortcut, launchFrom: View?, onBack: () -> Unit) =
         show(shortcutSheet(shortcut, onBack), inSettings = launchFrom == null) {
             searchableApps(repository.catalog.apps, repository::icon, store.chosen(shortcut)) {
                 choose(shortcut, it, launchFrom)
@@ -764,8 +774,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
                     Shortcut.CLOCK -> R.string.clock_app to R.string.clock_app_is
                     Shortcut.CALENDAR -> R.string.calendar_app to R.string.calendar_app_is
                 }
-                val app = appFor(shortcut)
-                action(if (app == null) getString(label) else getString(labelWithApp, app.label)) {
+                val opens = if (store.isOff(shortcut)) getString(R.string.none) else appFor(shortcut)?.label
+                action(if (opens == null) getString(label) else getString(labelWithApp, opens)) {
                     chooseShortcut(shortcut, launchFrom = null)
                 }
             }

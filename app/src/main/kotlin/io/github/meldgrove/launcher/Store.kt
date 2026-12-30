@@ -24,11 +24,14 @@ class Store(context: Context) {
             favorites,
             hidden,
             Shortcut.entries.mapNotNull { shortcut -> chosen(shortcut)?.let { shortcut to it } }.toMap(),
+            Shortcut.entries.filterTo(HashSet(), ::isOff),
         )
         set(value) {
             favorites = value.favorites
             hidden = value.hidden
-            for (shortcut in Shortcut.entries) write(nameOf(shortcut), listOfNotNull(value.shortcuts[shortcut]))
+            for (shortcut in Shortcut.entries) {
+                if (shortcut in value.off) turnOff(shortcut) else choose(shortcut, value.shortcuts[shortcut])
+            }
         }
 
     /** What was saved before the last import. Any later change drops it. */
@@ -57,7 +60,25 @@ class Store(context: Context) {
     fun chosen(shortcut: Shortcut): AppKey? = read(nameOf(shortcut)).firstOrNull()
 
     /** Null goes back to the only fitting app, or to asking. */
-    fun choose(shortcut: Shortcut, key: AppKey?) = write(nameOf(shortcut), listOfNotNull(key))
+    fun choose(shortcut: Shortcut, key: AppKey?) {
+        write(nameOf(shortcut), listOfNotNull(key))
+        setOff(shortcut, false)
+    }
+
+    /** Whether the user wants [shortcut] to open nothing. */
+    fun isOff(shortcut: Shortcut): Boolean =
+        runCatching { prefs.getBoolean(offNameOf(shortcut), false) }.getOrDefault(false)
+
+    fun turnOff(shortcut: Shortcut) {
+        write(nameOf(shortcut), emptyList())
+        setOff(shortcut, true)
+    }
+
+    private fun setOff(shortcut: Shortcut, off: Boolean) {
+        if (off == isOff(shortcut)) return
+        beforeImport = null
+        prefs.edit().putBoolean(offNameOf(shortcut), off).apply()
+    }
 
     fun addFavorite(key: AppKey) {
         favorites = favorites - key + key
@@ -97,6 +118,8 @@ class Store(context: Context) {
     }
 
     private fun nameOf(shortcut: Shortcut) = shortcut.name.lowercase()
+
+    private fun offNameOf(shortcut: Shortcut) = "no_" + nameOf(shortcut)
 
     private fun nameOf(tip: Tip) = "knows_" + tip.name.lowercase()
 

@@ -8,6 +8,8 @@ data class LauncherSettings(
     val favorites: List<AppKey> = emptyList(),
     val hidden: List<AppKey> = emptyList(),
     val shortcuts: Map<Shortcut, AppKey> = emptyMap(),
+    /** Those that open nothing. */
+    val off: Set<Shortcut> = emptySet(),
 ) {
     /**
      * One app per line: what it is, its profile, its component. The numbers of
@@ -23,12 +25,14 @@ data class LauncherSettings(
         favorites.forEach { line(FAVORITE, it) }
         hidden.forEach { line(HIDDEN, it) }
         shortcuts.forEach { (shortcut, key) -> line(nameOf(shortcut), key) }
+        off.forEach { append("${nameOf(it)} $NONE\n") }
     }
 
     companion object {
         private const val FILE_HEADER = "Meldgrove Launcher settings"
         private const val FAVORITE = "favorite"
         private const val HIDDEN = "hidden"
+        private const val NONE = "none"
 
         private fun nameOf(shortcut: Shortcut) = shortcut.name.lowercase()
 
@@ -50,6 +54,7 @@ data class LauncherSettings(
                 shortcuts = Shortcut.entries.mapNotNull { shortcut ->
                     keys(nameOf(shortcut)).firstOrNull()?.let { shortcut to it }
                 }.toMap(),
+                off = Shortcut.entries.filterTo(HashSet()) { "${nameOf(it)} $NONE" in lines },
             )
         }
     }
