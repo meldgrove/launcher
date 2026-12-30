@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Launcher</string>
+    <string name="app_name">Meldgrove Launcher</string>
     <string name="search">Search apps</string>
     <string name="search_clear">Clear search</string>
     <string name="search_empty">No app with this name</string>
