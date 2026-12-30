@@ -21,6 +21,14 @@ class LauncherSettingsTest {
     }
 
     @Test
+    fun `a clock that opens nothing stays so, whatever the calendar opens`() {
+        val none = LauncherSettings(
+            shortcuts = mapOf(Shortcut.CALENDAR to AppKey("e/.Main", 0)), off = setOf(Shortcut.CLOCK),
+        )
+        assertEquals(none, LauncherSettings.fromText(none.toText(oldPhone), oldPhone))
+    }
+
+    @Test
     fun `apps move to the same kind of profile on another phone`() {
         val moved = LauncherSettings.fromText(settings.toText(oldPhone), newPhone)!!
         assertEquals(listOf(AppKey("b/.Main", 12), AppKey("a/.Main", 13)), moved.favorites)

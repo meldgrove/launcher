@@ -58,7 +58,8 @@
   alarms needs one more permission, so the launcher only uses it to find clock
   apps and then opens the app itself. With one fitting app nothing is asked;
   any other app can be chosen, since some do not present themselves as a clock
-  or calendar.
+  or calendar. "None" is for people who open them by accident; holding the time
+  or the date still opens the launcher settings.
 - **Exports are plain text.** Anyone can read what is in the file. It names the
   kind of profile (personal, work) instead of its number, which differs between
   phones. Apps that are not installed yet keep their place and appear once they

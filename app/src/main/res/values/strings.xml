@@ -37,6 +37,7 @@
     <string name="calendar_app">Calendar app</string>
     <string name="calendar_app_is">Calendar app: %1$s</string>
     <string name="calendar_hint">Opens when you tap the date.</string>
+    <string name="none">None</string>
     <string name="other_app">Other app</string>
     <string name="automatic">Automatic: %1$s</string>
     <string name="ask_next_time">Ask next time</string>

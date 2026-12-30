@@ -14,7 +14,7 @@ permission.
 | Swipe up on the home page | Opens the list of all apps. |
 | Swipe down on the home page | Opens the search. It finds names from their start, from any word, and without accents. The arrow key opens the first match. |
 | Pull down at the top of the list | Goes back to the home page. The back gesture works too. |
-| Tap the time or the date | Opens the clock or calendar app. If the phone has several, the launcher asks once. The launcher settings can change it later. |
+| Tap the time or the date | Opens the clock or calendar app. If the phone has several, the launcher asks once. The launcher settings can change it later, also to none. |
 | Hold an app | Add it to favorites or remove it, change their order by dragging, hide it (with undo), open its app info, or uninstall it. |
 | Private Space | At the end of the list. Tap to unlock or lock. While it is locked, its apps are not shown; they never appear in favorites or among other search results. If Android hides Private Space while it is locked, search for "Private Space". |
 | Launcher settings | At the end of the list, through the search, or hold an empty spot on the home page: hidden apps, the clock and calendar app, export and import (with undo), and the choice of home app. |
@@ -55,7 +55,7 @@ even if this launcher does not.
 - **Two permissions:** `ACCESS_HIDDEN_PROFILES` to show Private Space and
   `REQUEST_DELETE_PACKAGES` to open the system's uninstall dialog.
 - **Stored on the phone:** favorites, hidden apps, the chosen clock and
-  calendar app, and which of the two tips on the home page are done, nothing
+  calendar app (or none), and which of the two tips on the home page are done, nothing
   else. They can move to a new phone, but are left out of cloud backups.
   Exporting saves the favorites, hidden apps and chosen apps as a text file
   where you choose.
