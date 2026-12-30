@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Favorites and hidden apps may move to a new phone, but not to a cloud. -->
+<!-- The settings may move to a new phone, but not to a cloud. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

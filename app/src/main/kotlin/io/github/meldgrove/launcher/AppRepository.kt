@@ -16,8 +16,11 @@ import android.net.Uri
 import android.os.Handler
 import android.os.LocaleList
 import android.os.Looper
+import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.AlarmClock
+import android.provider.CalendarContract
 import android.util.Log
 import android.view.View
 import java.text.Collator
@@ -266,6 +269,38 @@ class AppRepository(private val context: Context, private val store: Store) {
         val options = ActivityOptions.makeClipRevealAnimation(source, 0, 0, source.width, source.height)
         val bounds = Rect().also(source::getGlobalVisibleRect)
         launcherApps.startMainActivity(component(app), user(app), bounds, options.toBundle())
+    }
+
+    /** The apps that present themselves to Android as a clock or calendar, sorted by name. */
+    fun appsFor(shortcut: Shortcut): List<AppEntry> {
+        val intents = when (shortcut) {
+            Shortcut.CLOCK -> listOf(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+            // Not every calendar app has the category, so those that show a day count too.
+            Shortcut.CALENDAR -> listOf(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR),
+                Intent(Intent.ACTION_VIEW).setDataAndType(
+                    CalendarContract.CONTENT_URI.buildUpon().appendPath("time").appendPath("0").build(), "time/epoch",
+                ),
+            )
+        }
+        val packages = intents.flatMap { context.packageManager.queryIntentActivities(it, 0) }
+            .mapTo(HashSet()) { it.activityInfo.packageName }
+        return catalog.apps.filter { it.packageName in packages }
+    }
+
+    /** What the profiles are called in exported settings. Private Space is left out. */
+    fun profileNames(): Map<Long, String> = buildMap {
+        for (user in launcherApps.profiles) {
+            val name = when {
+                user == Process.myUserHandle() -> "personal"
+                else -> when (launcherApps.getLauncherUserInfo(user)?.userType) {
+                    UserManager.USER_TYPE_PROFILE_MANAGED -> "work"
+                    UserManager.USER_TYPE_PROFILE_CLONE -> "clone"
+                    else -> continue
+                }
+            }
+            put(userManager.getSerialNumberForUser(user), name)
+        }
     }
 
     fun showInfo(app: AppEntry): Boolean = attempt {

@@ -32,9 +32,20 @@
   a profile that fails to load is skipped, and an app that is gone gives a
   message. Favorites of uninstalled apps are removed; favorites that are
   only missing for now, for example during an update, keep their place.
+- **English only.** The date is English too. App names and their order follow
+  the phone's language, as everywhere else on the phone.
 - **Portrait only,** like the system's home screen: the letters need the height.
 - **Favorites load first.** When the app starts, it reads only the favorites and
   waits up to 0.1 seconds for them, so they are part of the first frame. All
   other apps follow in the background. Names and icons stay in memory until
   their app or the language changes. They are not saved on the phone, because
-  only favorites and hidden apps are.
+  only the settings are.
+- **Clock and calendar open like any other app.** Android's own intent to show
+  alarms needs one more permission, so the launcher only uses it to find clock
+  apps and then opens the app itself. With one fitting app nothing is asked;
+  any other app can be chosen, since some do not present themselves as a clock
+  or calendar.
+- **Exports are plain text.** Anyone can read what is in the file. It names the
+  kind of profile (personal, work) instead of its number, which differs between
+  phones. Apps that are not installed yet keep their place and appear once they
+  are. Android's file picker needs no permission.
