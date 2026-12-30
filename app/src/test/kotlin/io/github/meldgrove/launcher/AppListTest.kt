@@ -55,6 +55,12 @@ class AppListTest {
     }
 
     @Test
+    fun `a new order leaves missing apps in their place`() {
+        val (a, b, c, missing) = listOf("a", "b", "c", "x").map { AppKey("$it/.Main", 0) }
+        assertEquals(listOf(c, missing, a, b), reordered(listOf(a, missing, b, c), listOf(c, a, b)))
+    }
+
+    @Test
     fun `damaged saved data is skipped`() {
         for (bad in listOf("", "x", "|a/b", "x|a/b", "0|", "0|a", "0|/b", "0|a/", "\u0000")) assertNull(bad, AppKey.decode(bad))
         assertEquals(listOf(AppKey("a/b", 1)), AppKey.decodeList("junk\n1|a/b\n1|a/b\n\n2|"))

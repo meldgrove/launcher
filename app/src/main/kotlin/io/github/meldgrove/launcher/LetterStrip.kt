@@ -43,6 +43,8 @@ class LetterStrip(context: Context, attrs: AttributeSet?) : View(context, attrs)
     /** Letter below the finger, or -1. */
     private var active = -1
 
+    val isSliding get() = active >= 0
+
     /** Last chosen letter, the slider's position for screen readers. */
     private var current = 0
 
@@ -119,7 +121,7 @@ class LetterStrip(context: Context, attrs: AttributeSet?) : View(context, attrs)
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
         if (letters.isEmpty()) return
-        info.stateDescription = letters[current]
+        info.stateDescription = titleOf(context, letters[current])
         info.rangeInfo = AccessibilityNodeInfo.RangeInfo(
             AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, 0f, letters.lastIndex.toFloat(), current.toFloat(),
         )
