@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.util.Log
@@ -15,14 +16,16 @@ import android.widget.ImageView
 import kotlin.math.roundToInt
 
 /**
- * A quiet, single-color version of an app icon. Apps with a symbol for themed
- * icons get that symbol in dark grey (white in dark mode), all others their icon in grey.
+ * A quiet, single-color version of an app icon: its symbol in dark grey (white
+ * in dark mode). Apps without a symbol for themed icons get one made from their
+ * icon. Where that is not possible, the icon is shown in grey, dimmed in dark mode.
  */
 class AppIcon private constructor(private val bitmap: Bitmap, private val isSymbol: Boolean) {
 
     fun showIn(view: ImageView) {
         view.setImageBitmap(bitmap)
-        view.imageTintList = if (isSymbol) view.context.getColorStateList(R.color.accent) else null
+        view.imageTintMode = if (isSymbol) PorterDuff.Mode.SRC_IN else PorterDuff.Mode.MULTIPLY
+        view.imageTintList = view.context.getColorStateList(if (isSymbol) R.color.accent else R.color.icon_dim)
     }
 
     companion object {
@@ -52,7 +55,6 @@ class AppIcon private constructor(private val bitmap: Bitmap, private val isSymb
                 symbol.drawWithin(canvas, -bleed, size + bleed)
                 return AppIcon(bitmap, isSymbol = true)
             }
-            canvas.saveLayer(null, grey)
             if (icon is AdaptiveIconDrawable) {
                 icon.background?.drawWithin(canvas, -bleed, size + bleed)
                 icon.foreground?.drawWithin(canvas, -bleed, size + bleed)
@@ -60,8 +62,16 @@ class AppIcon private constructor(private val bitmap: Bitmap, private val isSymb
                 val inset = size / 8
                 icon.drawWithin(canvas, inset, size - inset)
             }
-            canvas.restore()
-            return AppIcon(bitmap, isSymbol = false)
+            val pixels = IntArray(size * size)
+            bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
+            val made = symbolOf(pixels, size)
+            if (made != null) {
+                val white = IntArray(made.size) { Color.argb(made[it], 255, 255, 255) }
+                return AppIcon(Bitmap.createBitmap(white, size, size, Bitmap.Config.ARGB_8888), isSymbol = true)
+            }
+            val greyed = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            Canvas(greyed).drawBitmap(bitmap, 0f, 0f, grey)
+            return AppIcon(greyed, isSymbol = false)
         }
 
         private fun Drawable.drawWithin(canvas: Canvas, start: Int, end: Int) {

@@ -31,8 +31,10 @@
   private app. Settings stay open, also when the phone switches between light
   and dark.
 - **Icons in one color, plain background.** Apps with a symbol for themed icons
-  show it in one color, all others their icon in grey. The names lead, the page
-  stays calm.
+  show it in one color. For all others the launcher makes one: whatever differs
+  from the icon's background color. This happens on the phone, without a list of
+  apps. Only photos and drawings, which give no clear symbol, stay an icon in
+  grey, dimmed in dark mode. The names lead, the page stays calm.
 - **Only neutral greys.** No color in the app, not even Meldgrove's Evergreen.
   Symbols, letters and the date are dark grey, on the dark page white. A dark
   grey fills the shapes behind white text.
