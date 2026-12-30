@@ -50,7 +50,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private lateinit var bubble: TextView
     private lateinit var adapter: AppListAdapter
 
-    private var letterSections: List<Section> = emptyList()
+    /** All apps but the hidden and private ones, sorted by name. */
+    private var visibleApps: List<AppEntry> = emptyList()
 
     /** The favorites, if there are any, and the letters: one entry each in the strip. */
     private var sections: List<Section> = emptyList()
@@ -58,6 +59,9 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private var isDefaultHome = false
     private var keyboardOpen = false
     private var ordering = false
+
+    /** What the rows of the favorites were built from. */
+    private var favoritesBuiltFrom: Any? = null
     private var backGoesHome = false
     private val headerSpace by lazy { resources.getDimensionPixelSize(R.dimen.header_space) }
     private val headerHeight by lazy { resources.getDimensionPixelSize(R.dimen.header_height) }
@@ -116,6 +120,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
             val shown = shownFavorites().map { it.key }
             // An app may have come or gone while a row was held.
             if (order.size == shown.size) store.reorderFavorites(order.map(shown::get))
+            // The rows were moved, even if the order stayed the same.
+            favoritesBuiltFrom = null
             render()
         }
         searchClear.setOnClickListener { searchField.text.clear() }
@@ -134,6 +140,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         }
         strip.listener = this
         strip.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> list.post(::alignList) }
+        repository.awaitFavorites()
         repository.addListener(refresh)
         render()
     }
@@ -148,7 +155,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         super.onResume()
         val isDefault = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
         // Private Space is only visible to the home app.
-        if (isDefault != isDefaultHome) repository.reload()
+        if (repository.loadedAsHome == !isDefault) repository.reload()
         isDefaultHome = isDefault
         setHome.visibility = if (isDefault) View.GONE else View.VISIBLE
     }
@@ -340,9 +347,14 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private fun render() {
         val catalog = repository.catalog
         val hidden = store.hidden.toSet()
-        letterSections = sectionsOf(catalog.apps.filter { it.key !in hidden }, collator)
+        visibleApps = if (catalog.loaded) catalog.apps.filter { it.key !in hidden } else emptyList()
+        val letterSections = sectionsOf(visibleApps, collator)
         val favorites = shownFavorites()
-        sections = if (favorites.isEmpty()) letterSections else listOf(Section(FAVORITES_LETTER, favorites)) + letterSections
+        sections = if (favorites.isEmpty() || !catalog.loaded) {
+            letterSections
+        } else {
+            listOf(Section(FAVORITES_LETTER, favorites)) + letterSections
+        }
         renderFavorites(catalog)
         renderList()
     }
@@ -353,6 +365,10 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         // Rebuilt when the row is dropped.
         if (favorites.isDragging) return
         val apps = shownFavorites()
+        favoritesHint.visibility = if (catalog.loaded && apps.isEmpty()) View.VISIBLE else View.GONE
+        val source = Triple(apps, apps.map { repository.icon(it.key) }, ordering)
+        if (source == favoritesBuiltFrom) return
+        favoritesBuiltFrom = source
         favorites.removeAllViews()
         for (app in apps) {
             val row = LayoutInflater.from(this).inflate(R.layout.row_favorite, favorites, false)
@@ -368,7 +384,6 @@ class HomeActivity : Activity(), LetterStrip.Listener {
             }
             favorites.addView(row)
         }
-        favoritesHint.visibility = if (catalog.loaded && apps.isEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun renderList() {
@@ -377,7 +392,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         val query = searchField.text.toString()
         adapter.rows = buildList {
             if (searching) {
-                search(letterSections.flatMap { it.apps }, query, collator).mapTo(this) { Row.App(it, null) }
+                search(visibleApps, query).mapTo(this) { Row.App(it, null) }
             } else {
                 for (section in sections) {
                     add(Row.Header(section.letter))

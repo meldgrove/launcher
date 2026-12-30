@@ -34,3 +34,8 @@
   message. Favorites of uninstalled apps are removed; favorites that are
   only missing for now, for example during an update, keep their place.
 - **Portrait only,** like the system's home screen: the letters need the height.
+- **Favorites load first.** When the app starts, it reads only the favorites and
+  waits up to 0.1 seconds for them, so they are part of the first frame. All
+  other apps follow in the background. Names and icons stay in memory until
+  their app or the language changes. They are not saved on the phone, because
+  only favorites and hidden apps are.

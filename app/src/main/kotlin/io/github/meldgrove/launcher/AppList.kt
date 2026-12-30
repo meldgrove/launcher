@@ -7,6 +7,8 @@ import java.util.Locale
 /** One launchable activity in one profile. Stable across restarts and updates. */
 data class AppKey(val component: String, val userSerial: Long) {
 
+    val packageName get() = component.substringBefore('/')
+
     fun encode() = "$userSerial|$component"
 
     companion object {
@@ -32,8 +34,10 @@ data class AppEntry(
     val isPrivate: Boolean = false,
     val canUninstall: Boolean = false,
 ) {
-    val packageName get() = key.component.substringBefore('/')
+    val packageName get() = key.packageName
     internal val searchLabel = plain(label)
+    internal val searchWords = searchLabel.split(wordBreak)
+    internal val letter = letterOfPlain(searchLabel)
 }
 
 data class Section(val letter: String, val apps: List<AppEntry>)
@@ -48,8 +52,10 @@ private val wordBreak = Regex("[^\\p{L}\\p{N}]+")
 internal fun plain(text: String): String =
     marks.replace(Normalizer.normalize(text, Normalizer.Form.NFKD), "").lowercase(Locale.ROOT).replace("ß", "ss")
 
-fun letterOf(label: String): String {
-    val first = plain(label).trimStart { !it.isLetterOrDigit() && !it.isSurrogate() }
+fun letterOf(label: String): String = letterOfPlain(plain(label))
+
+private fun letterOfPlain(text: String): String {
+    val first = text.trimStart { !it.isLetterOrDigit() && !it.isSurrogate() }
     if (first.isEmpty()) return OTHER_LETTER
     val codePoint = first.codePointAt(0)
     if (!Character.isLetter(codePoint)) return OTHER_LETTER
@@ -66,9 +72,10 @@ fun reordered(saved: List<AppKey>, shown: List<AppKey>): List<AppKey> {
     return saved.map { if (it in moved) next.next() else it }
 }
 
+/** Expects [apps] sorted by name and keeps their order. */
 fun sectionsOf(apps: List<AppEntry>, collator: Collator): List<Section> =
-    apps.groupBy { letterOf(it.label) }
-        .map { (letter, group) -> Section(letter, sortedByLabel(group, collator)) }
+    apps.groupBy { it.letter }
+        .map { (letter, group) -> Section(letter, group) }
         .sortedWith(
             compareBy<Section> { it.letter != OTHER_LETTER }.thenBy(collator) { it.letter },
         )
@@ -76,17 +83,20 @@ fun sectionsOf(apps: List<AppEntry>, collator: Collator): List<Section> =
 fun sortedByLabel(apps: List<AppEntry>, collator: Collator): List<AppEntry> =
     apps.sortedWith(compareBy<AppEntry, String>(collator) { it.label }.thenBy { it.key.encode() })
 
-/** Best matches first: start of the name, start of a word, anywhere in the name. */
-fun search(apps: List<AppEntry>, query: String, collator: Collator): List<AppEntry> {
+/**
+ * Best matches first: start of the name, start of a word, anywhere in the name.
+ * Expects [apps] sorted by name and keeps their order among equal matches.
+ */
+fun search(apps: List<AppEntry>, query: String): List<AppEntry> {
     val wanted = plain(query.trim())
     if (wanted.isEmpty()) return emptyList()
     fun rank(app: AppEntry) = when {
         app.searchLabel.startsWith(wanted) -> 0
-        app.searchLabel.split(wordBreak).any { it.startsWith(wanted) } -> 1
+        app.searchWords.any { it.startsWith(wanted) } -> 1
         app.searchLabel.contains(wanted) -> 2
         else -> 3
     }
-    return sortedByLabel(apps, collator).map { it to rank(it) }
+    return apps.map { it to rank(it) }
         .filter { it.second < 3 }
         .sortedBy { it.second }
         .map { it.first }

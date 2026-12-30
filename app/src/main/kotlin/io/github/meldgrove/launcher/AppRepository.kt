@@ -1,6 +1,7 @@
 package io.github.meldgrove.launcher
 
 import android.app.ActivityOptions
+import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -13,6 +14,7 @@ import android.content.pm.LauncherUserInfo
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Handler
+import android.os.LocaleList
 import android.os.Looper
 import android.os.UserHandle
 import android.os.UserManager
@@ -20,12 +22,18 @@ import android.util.Log
 import android.view.View
 import java.text.Collator
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 data class PrivateSpace(val user: UserHandle, val locked: Boolean, val hideWhenLocked: Boolean)
 
+/** [apps] and [privateApps] are sorted by name. Until [loaded], [apps] holds at most the favorites. */
 data class Catalog(
     val apps: List<AppEntry> = emptyList(),
     val privateSpace: PrivateSpace? = null,
@@ -41,17 +49,33 @@ data class Catalog(
 class AppRepository(private val context: Context, private val store: Store) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val userManager = context.getSystemService(UserManager::class.java)
+    private val roleManager = context.getSystemService(RoleManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val loadQueued = AtomicBoolean()
     private val generation = AtomicInteger()
     private val icons = ConcurrentHashMap<AppKey, AppIcon>()
+
+    /** Names are slow to read, so they are kept between loads. Only the worker uses these two. */
+    private val entries = HashMap<AppKey, AppEntry>()
+    private var entryLocales: LocaleList? = null
+
+    /** Packages whose name and icon the next load has to read again. */
+    private val changedPackages: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val favoritesLoad = FutureTask(::loadFavorites)
     private val listeners = LinkedHashSet<() -> Unit>()
 
     var catalog = Catalog()
         private set
 
+    /** Whether the last load ran as the home app, which alone sees Private Space. Null before the first. */
+    @Volatile
+    var loadedAsHome: Boolean? = null
+        private set
+
     fun start() {
+        worker.execute(favoritesLoad)
+        worker.execute { main.post(::showFavorites) }
         launcherApps.registerCallback(packageCallback, main)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PROFILE_ADDED)
@@ -74,6 +98,24 @@ class AppRepository(private val context: Context, private val store: Store) {
             Context.RECEIVER_NOT_EXPORTED,
         )
         reload()
+    }
+
+    /** Waits a moment for the favorites, so that they are part of the first frame. */
+    fun awaitFavorites() {
+        try {
+            favoritesLoad.get(FAVORITES_WAIT_MS, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            return // They follow as soon as they are there.
+        } catch (_: ExecutionException) {
+            return // The full load brings them.
+        }
+        showFavorites()
+    }
+
+    private fun showFavorites() {
+        if (catalog.loaded || catalog.apps.isNotEmpty() || favoritesLoad.state() != Future.State.SUCCESS) return
+        catalog = favoritesLoad.resultNow()
+        notifyListeners()
     }
 
     fun addListener(listener: () -> Unit) {
@@ -111,7 +153,62 @@ class AppRepository(private val context: Context, private val store: Store) {
         notifyListeners()
     }
 
+    /** The favorites alone take a fraction of the time that all apps take. */
+    private fun loadFavorites(): Catalog {
+        forgetChanged()
+        val favorites = store.favorites.groupBy { it.userSerial }
+        val apps = mutableListOf<AppEntry>()
+        for ((serial, keys) in favorites) {
+            try {
+                val user = userManager.getUserForSerialNumber(serial) ?: continue
+                val type = launcherApps.getLauncherUserInfo(user)?.userType
+                if (type == UserManager.USER_TYPE_PROFILE_PRIVATE) continue
+                for (packageName in keys.map { it.packageName }.distinct()) {
+                    for (activity in launcherApps.getActivityList(packageName, user)) {
+                        val key = AppKey(activity.componentName.flattenToString(), serial)
+                        if (key !in keys) continue
+                        apps += entryOf(key, activity, type)
+                        AppIcon.load(context, activity)?.let { icons[key] = it }
+                    }
+                }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Skipping the favorites of a profile", e)
+            }
+        }
+        return Catalog(apps)
+    }
+
+    private fun entryOf(key: AppKey, activity: LauncherActivityInfo, userType: String?): AppEntry {
+        return entries.getOrPut(key) {
+            val name = activity.label?.toString()?.trim().orEmpty().ifEmpty { key.packageName }
+            AppEntry(
+                key = key,
+                label = if (userType == UserManager.USER_TYPE_PROFILE_MANAGED) {
+                    context.getString(R.string.work_label, name)
+                } else {
+                    name
+                },
+                isPrivate = userType == UserManager.USER_TYPE_PROFILE_PRIVATE,
+                canUninstall = activity.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0,
+            )
+        }
+    }
+
+    /** Drops the names and icons that no longer hold. */
+    private fun forgetChanged() {
+        val locales = context.resources.configuration.locales
+        if (locales != entryLocales) entries.clear()
+        entryLocales = locales
+        for (packageName in changedPackages.toList()) {
+            changedPackages -= packageName
+            entries.keys.removeIf { it.packageName == packageName }
+            icons.keys.removeIf { it.packageName == packageName }
+        }
+    }
+
     private fun load() {
+        forgetChanged()
+        loadedAsHome = roleManager.isRoleHeld(RoleManager.ROLE_HOME)
         val generation = generation.get()
         val apps = mutableListOf<AppEntry>()
         val privateApps = mutableListOf<AppEntry>()
@@ -129,19 +226,10 @@ class AppRepository(private val context: Context, private val store: Store) {
                     privateSpace = PrivateSpace(user, locked, hide)
                     if (locked) continue
                 }
-                val isWork = type?.userType == UserManager.USER_TYPE_PROFILE_MANAGED
                 val serial = userManager.getSerialNumberForUser(user)
                 for (activity in launcherApps.getActivityList(null, user)) {
                     val key = AppKey(activity.componentName.flattenToString(), serial)
-                    val name = activity.label?.toString()?.trim().orEmpty()
-                        .ifEmpty { activity.componentName.packageName }
-                    val entry = AppEntry(
-                        key = key,
-                        label = if (isWork) context.getString(R.string.work_label, name) else name,
-                        isPrivate = isPrivate,
-                        canUninstall = activity.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0,
-                    )
-                    (if (isPrivate) privateApps else apps) += entry
+                    (if (isPrivate) privateApps else apps) += entryOf(key, activity, type?.userType)
                     activities += key to activity
                 }
             } catch (e: RuntimeException) {
@@ -149,9 +237,13 @@ class AppRepository(private val context: Context, private val store: Store) {
             }
         }
 
-        val sortedPrivate = sortedByLabel(privateApps, Collator.getInstance())
-        val catalog = Catalog(apps, privateSpace, sortedPrivate, loaded = true)
-        icons.keys.retainAll(activities.map { it.first }.toSet())
+        val collator = Collator.getInstance()
+        val catalog = Catalog(
+            sortedByLabel(apps, collator), privateSpace, sortedByLabel(privateApps, collator), loaded = true,
+        )
+        val present = activities.mapTo(HashSet()) { it.first }
+        entries.keys.retainAll(present)
+        icons.keys.retainAll(present)
         // Names first, so the list is usable while the icons are drawn.
         publish(catalog, generation)
         val missing = activities.filter { !icons.containsKey(it.first) }
@@ -223,14 +315,15 @@ class AppRepository(private val context: Context, private val store: Store) {
 
         override fun onPackagesUnsuspended(names: Array<out String>, user: UserHandle) = reload()
 
-        /** An update can bring a new icon. */
+        /** An update can bring a new name and icon. */
         private fun refresh(packageName: String) {
-            icons.keys.removeIf { it.component.substringBefore('/') == packageName }
+            changedPackages += packageName
             reload()
         }
     }
 
     private companion object {
         const val TAG = "Launcher"
+        const val FAVORITES_WAIT_MS = 100L
     }
 }
