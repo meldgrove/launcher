@@ -10,19 +10,24 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.text.format.DateFormat
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import java.text.Collator
+import kotlin.math.abs
 
 /** The home page and, on top of it, the list of all apps. */
 class HomeActivity : Activity(), LetterStrip.Listener {
@@ -31,7 +36,9 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private val collator = Collator.getInstance()
 
     private lateinit var home: View
-    private lateinit var favorites: LinearLayout
+    private lateinit var favorites: FavoriteList
+    private lateinit var favoritesScroll: ScrollView
+    private lateinit var orderBar: View
     private lateinit var favoritesHint: View
     private lateinit var setHome: View
     private lateinit var allApps: View
@@ -43,10 +50,15 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private lateinit var bubble: TextView
     private lateinit var adapter: AppListAdapter
 
+    private var letterSections: List<Section> = emptyList()
+
+    /** The favorites, if there are any, and the letters: one entry each in the strip. */
     private var sections: List<Section> = emptyList()
     private var sheet: Sheet? = null
     private var isDefaultHome = false
     private var keyboardOpen = false
+    private var ordering = false
+    private var backGoesHome = false
     private val headerSpace by lazy { resources.getDimensionPixelSize(R.dimen.header_space) }
     private val headerHeight by lazy { resources.getDimensionPixelSize(R.dimen.header_height) }
     private val rowHeight by lazy { resources.getDimensionPixelSize(R.dimen.row_height) }
@@ -64,6 +76,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         home = findViewById(R.id.home)
         favorites = findViewById(R.id.favorites)
         favoritesHint = findViewById(R.id.favorites_hint)
+        favoritesScroll = findViewById(R.id.favorites_scroll)
+        orderBar = findViewById(R.id.order_bar)
         setHome = findViewById(R.id.set_home)
         allApps = findViewById(R.id.all_apps)
         list = findViewById(R.id.list)
@@ -94,9 +108,16 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         list.itemsCanFocus = true
 
         home.setOnLongClickListener { showSettings(); true }
-        home.accessibilityDelegate = OptionsHint
+        home.accessibilityDelegate = HomeActions()
         setHome.setOnClickListener { requestHomeRole() }
-        findViewById<View>(R.id.search_button).setOnClickListener { showSearch() }
+        findViewById<View>(R.id.order_done).setOnClickListener { setOrdering(false) }
+        favorites.scroller = favoritesScroll
+        favorites.onReordered = { order ->
+            val shown = shownFavorites().map { it.key }
+            // An app may have come or gone while a row was held.
+            if (order.size == shown.size) store.reorderFavorites(order.map(shown::get))
+            render()
+        }
         searchClear.setOnClickListener { searchField.text.clear() }
         searchField.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -150,8 +171,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     private fun showHome() {
         resetWhenHidden = false
+        setOrdering(false)
         if (allApps.visibility != View.VISIBLE) return
-        onBackInvokedDispatcher.unregisterOnBackInvokedCallback(goHome)
         hideKeyboard()
         searchField.text.clear()
         list.setSelection(0)
@@ -159,14 +180,37 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         allApps.visibility = View.INVISIBLE
         home.visibility = View.VISIBLE
         fadeIn(home)
+        updateBack()
     }
 
     private fun showAllApps() {
         if (allApps.visibility == View.VISIBLE) return
-        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, goHome)
         home.visibility = View.INVISIBLE
         allApps.visibility = View.VISIBLE
         fadeIn(allApps)
+        updateBack()
+    }
+
+    /** On the plain home page, back belongs to the system. */
+    private fun updateBack() {
+        val needed = ordering || allApps.visibility == View.VISIBLE
+        if (needed == backGoesHome) return
+        backGoesHome = needed
+        if (needed) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, goHome)
+        } else {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(goHome)
+        }
+    }
+
+    /** Lets the favorites be dragged on the home page. */
+    private fun setOrdering(on: Boolean) {
+        if (ordering == on) return
+        ordering = on
+        orderBar.visibility = if (on) View.VISIBLE else View.INVISIBLE
+        updateStrip()
+        updateBack()
+        renderFavorites(repository.catalog)
     }
 
     private fun fadeIn(view: View) {
@@ -183,6 +227,73 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private fun hideKeyboard() {
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(searchField.windowToken, 0)
         searchField.clearFocus()
+    }
+
+    // Pulling down: from the home page to search, from the top of the list back home
+
+    private val pullDistance by lazy { resources.getDimension(R.dimen.pull) }
+    private val touchSlop by lazy { ViewConfiguration.get(this).scaledTouchSlop }
+    private var pullX = 0f
+    private var pullY = Float.NaN
+    private var pulling = false
+    private var pullAllowed = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pullY = Float.NaN
+                pulling = false
+                val handled = super.dispatchTouchEvent(event)
+                pullAllowed = !strip.isSliding && !ordering
+                trackPull(event)
+                return handled
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> if (!pulling) pullAllowed = false
+            MotionEvent.ACTION_MOVE -> {
+                if (pullAllowed) trackPull(event)
+                if (pulling) return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (pulling) {
+                pulling = false
+                currentPage().animate().translationY(0f).alpha(1f).setDuration(120)
+                return true
+            }
+        }
+        return pulling || super.dispatchTouchEvent(event)
+    }
+
+    private fun currentPage() = if (allApps.visibility == View.VISIBLE) allApps else home
+
+    private fun trackPull(event: MotionEvent) {
+        val page = currentPage()
+        val scroller = if (page === allApps) list else favoritesScroll
+        if (!pulling && scroller.canScrollVertically(-1)) {
+            pullY = Float.NaN
+            return
+        }
+        if (pullY.isNaN()) {
+            pullX = event.rawX
+            pullY = event.rawY
+        }
+        val distance = event.rawY - pullY
+        if (!pulling) {
+            if (distance < touchSlop || distance < abs(event.rawX - pullX)) return
+            pulling = true
+            // The row below the finger must not open or show its options.
+            val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+        }
+        val progress = ((distance - touchSlop) / pullDistance).coerceIn(0f, 1f)
+        page.animate().cancel()
+        page.translationY = progress * pullDistance / 2
+        page.alpha = 1f - progress / 2
+        if (progress < 1f) return
+        // Done. The rest of this touch belongs to nobody.
+        pullAllowed = false
+        page.translationY = 0f
+        page.alpha = 1f
+        if (page === allApps) showHome() else showSearch()
     }
 
     // Letters
@@ -213,7 +324,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     }
 
     private fun updateStrip() {
-        strip.visibility = if (searching || keyboardOpen) View.INVISIBLE else View.VISIBLE
+        strip.visibility = if (searching || keyboardOpen || ordering) View.INVISIBLE else View.VISIBLE
         alignList()
     }
 
@@ -229,20 +340,32 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private fun render() {
         val catalog = repository.catalog
         val hidden = store.hidden.toSet()
-        sections = sectionsOf(catalog.apps.filter { it.key !in hidden }, collator)
+        letterSections = sectionsOf(catalog.apps.filter { it.key !in hidden }, collator)
+        val favorites = shownFavorites()
+        sections = if (favorites.isEmpty()) letterSections else listOf(Section(FAVORITES_LETTER, favorites)) + letterSections
         renderFavorites(catalog)
         renderList()
     }
 
+    private fun shownFavorites() = store.favorites.mapNotNull(repository.catalog::get)
+
     private fun renderFavorites(catalog: Catalog) {
-        val apps = store.favorites.mapNotNull(catalog::get)
+        // Rebuilt when the row is dropped.
+        if (favorites.isDragging) return
+        val apps = shownFavorites()
         favorites.removeAllViews()
         for (app in apps) {
             val row = LayoutInflater.from(this).inflate(R.layout.row_favorite, favorites, false)
             bindApp(row, app, repository.icon(app.key))
-            row.setOnClickListener { launch(app, it) }
-            row.setOnLongClickListener { showOptions(Row.App(app, null)) }
-            row.accessibilityDelegate = OptionsHint
+            if (ordering) {
+                val handle = row.findViewById<View>(R.id.handle)
+                handle.visibility = View.VISIBLE
+                favorites.makeMovable(row, handle)
+            } else {
+                row.setOnClickListener { launch(app, it) }
+                row.setOnLongClickListener { showOptions(Row.App(app, null)) }
+                row.accessibilityDelegate = OptionsHint
+            }
             favorites.addView(row)
         }
         favoritesHint.visibility = if (catalog.loaded && apps.isEmpty()) View.VISIBLE else View.GONE
@@ -254,7 +377,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         val query = searchField.text.toString()
         adapter.rows = buildList {
             if (searching) {
-                search(sections.flatMap { it.apps }, query, collator).mapTo(this) { Row.App(it, null) }
+                search(letterSections.flatMap { it.apps }, query, collator).mapTo(this) { Row.App(it, null) }
             } else {
                 for (section in sections) {
                     add(Row.Header(section.letter))
@@ -324,14 +447,17 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private fun showAppOptions(app: AppEntry) = show(Sheet(this, app.label)) {
         // Names of private apps must not stay visible once the space is locked.
         if (!app.isPrivate) {
-            val shown = store.favorites.filter { repository.catalog[it] != null }
-            val index = shown.indexOf(app.key)
-            if (index < 0) {
-                change(R.string.add_favorite) { store.addFavorite(app.key) }
-            } else {
-                if (index > 0) change(R.string.move_up) { store.swapFavorites(app.key, shown[index - 1]) }
-                if (index < shown.lastIndex) change(R.string.move_down) { store.swapFavorites(app.key, shown[index + 1]) }
+            val favorites = shownFavorites().map { it.key }
+            if (app.key in favorites) {
+                if (favorites.size > 1) {
+                    action(getString(R.string.change_order)) {
+                        showHome()
+                        setOrdering(true)
+                    }
+                }
                 change(R.string.remove_favorite) { store.removeFavorite(app.key) }
+            } else {
+                change(R.string.add_favorite) { store.addFavorite(app.key) }
             }
             change(R.string.hide) { store.hide(app.key) }
         }
@@ -383,6 +509,20 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     private fun attempt(action: () -> Unit) {
         runCatching(action).onFailure { say(R.string.cannot_do) }
+    }
+
+    /** Swiping down is out of reach for screen readers, so search is an action too. */
+    private inner class HomeActions : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            OptionsHint.onInitializeAccessibilityNodeInfo(host, info)
+            info.addAction(AccessibilityAction(R.id.action_search, getString(R.string.search)))
+        }
+
+        override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+            if (action != R.id.action_search) return super.performAccessibilityAction(host, action, args)
+            showSearch()
+            return true
+        }
     }
 
     private fun say(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()

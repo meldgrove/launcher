@@ -79,7 +79,7 @@ class AppListAdapter(
             false,
         )
         when (row) {
-            is Row.Header -> (view as TextView).text = row.letter
+            is Row.Header -> (view as TextView).text = titleOf(view.context, row.letter)
             is Row.App -> bindApp(view, row.app, icon(row.app.key))
             is Row.Private -> {
                 view.findViewById<TextView>(R.id.title).setText(R.string.private_space)
@@ -107,6 +107,10 @@ class AppListAdapter(
         return view
     }
 }
+
+/** The star is a symbol for the eye only. */
+fun titleOf(context: Context, letter: String): String =
+    if (letter == FAVORITES_LETTER) context.getString(R.string.favorites) else letter
 
 fun bindApp(view: View, app: AppEntry, icon: AppIcon?) {
     view.findViewById<TextView>(R.id.title).text = app.label

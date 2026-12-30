@@ -23,15 +23,8 @@ class Store(context: Context) {
         favorites = favorites - key
     }
 
-    /** Swaps two favorites. Apps that are missing right now keep their place. */
-    fun swapFavorites(a: AppKey, b: AppKey) {
-        favorites = favorites.map {
-            when (it) {
-                a -> b
-                b -> a
-                else -> it
-            }
-        }
+    fun reorderFavorites(shown: List<AppKey>) {
+        favorites = reordered(favorites, shown)
     }
 
     fun hide(key: AppKey) {

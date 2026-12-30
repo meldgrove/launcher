@@ -10,6 +10,12 @@
 - **The list moves to the thumb.** While sliding, a letter's apps line up with
   the finger, moved up only as far as needed to show all of them. The list
   therefore starts level with the first letter, not at the top.
+- **Pulling down changes the page.** On the home page it opens the search, so
+  the page itself needs no search bar. At the top of the list it goes home, but
+  only when pulled past the top: arriving there must not leave the page, or the
+  favorites at the top could not be used.
+- **Nothing needs a gesture.** Screen readers get actions to search from the home
+  page and to move favorites up or down, and the back gesture always goes home.
 - **Icons in one color, plain background.** Apps with a symbol for themed icons
   show it in one color, all others their icon in grey. The names lead, the page
   stays calm.

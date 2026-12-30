@@ -52,6 +52,7 @@
             android:visibility="gone" />
 
         <ScrollView
+            android:id="@+id/favorites_scroll"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginTop="16dp"
@@ -79,7 +80,7 @@
                     android:textSize="18sp"
                     android:visibility="gone" />
 
-                <LinearLayout
+                <io.github.meldgrove.launcher.FavoriteList
                     android:id="@+id/favorites"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -87,13 +88,37 @@
             </LinearLayout>
         </ScrollView>
 
-        <TextView
-            android:id="@+id/search_button"
-            style="@style/SearchBar"
+        <!-- Always takes its room, as high as the search field on the other page,
+             so the favorites end level with the last letter. -->
+        <LinearLayout
+            android:id="@+id/order_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/search"
-            android:textColor="@color/muted" />
+            android:gravity="center_vertical"
+            android:minHeight="80dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/page_margin"
+            android:visibility="invisible">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="16dp"
+                android:layout_weight="1"
+                android:text="@string/order_hint"
+                android:textColor="@color/muted"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/order_done"
+                style="@style/Action"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/button"
+                android:paddingHorizontal="24dp"
+                android:text="@string/done"
+                android:textColor="@color/on_fill" />
+        </LinearLayout>
     </LinearLayout>
 
     <LinearLayout
@@ -115,6 +140,7 @@
                 android:clipToPadding="false"
                 android:divider="@null"
                 android:listSelector="@android:color/transparent"
+                android:overScrollMode="never"
                 android:paddingTop="24dp"
                 android:paddingBottom="16dp"
                 android:scrollbars="none" />

@@ -56,6 +56,16 @@ fun letterOf(label: String): String {
     return String(Character.toChars(Character.toUpperCase(codePoint)))
 }
 
+/** Section with the favorites, above all letters. */
+const val FAVORITES_LETTER = "★"
+
+/** [saved] with the apps of [shown] in their new order. Apps that are missing right now keep their place. */
+fun reordered(saved: List<AppKey>, shown: List<AppKey>): List<AppKey> {
+    val next = shown.iterator()
+    val moved = shown.toSet()
+    return saved.map { if (it in moved) next.next() else it }
+}
+
 fun sectionsOf(apps: List<AppEntry>, collator: Collator): List<Section> =
     apps.groupBy { letterOf(it.label) }
         .map { (letter, group) -> Section(letter, sortedByLabel(group, collator)) }
