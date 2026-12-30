@@ -1,8 +1,8 @@
 # Launcher
 
 A calm home screen for GrapheneOS: a few favorites, a list of all apps, and a
-strip of letters under the thumb. No account, no server, no internet
-permission.
+strip of letters under the thumb. Only in greys, like old ink on paper. No
+account, no server, no internet permission.
 
 ![Home page, sliding along the letters, and the home page in dark mode](docs/screenshots.png)
 

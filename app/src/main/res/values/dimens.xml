@@ -12,7 +12,8 @@
     <dimen name="search_height">56dp</dimen>
     <dimen name="icon_small">32dp</dimen>
     <dimen name="icon_large">40dp</dimen>
-    <dimen name="tile_radius">10dp</dimen>
+    <dimen name="corner">2dp</dimen>
+    <dimen name="tile_radius">4dp</dimen>
     <dimen name="strip_step">26dp</dimen>
     <dimen name="strip_text">13sp</dimen>
     <dimen name="bubble">64dp</dimen>

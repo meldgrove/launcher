@@ -22,7 +22,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/page_margin"
             android:layout_marginTop="40dp"
-            android:fontFamily="sans-serif-light"
+            android:fontFamily="serif"
             android:format12Hour="h:mm"
             android:format24Hour="HH:mm"
             android:includeFontPadding="false"
@@ -35,8 +35,17 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/page_margin"
             android:layout_marginTop="4dp"
-            android:textColor="@color/accent"
-            android:textSize="18sp" />
+            android:textColor="@color/text"
+            android:textSize="18sp"
+            android:textStyle="italic" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginStart="@dimen/page_margin"
+            android:layout_marginTop="10dp"
+            android:layout_marginEnd="@dimen/strip_width"
+            android:background="@drawable/masthead" />
 
         <TextView
             android:id="@+id/set_home"
@@ -48,7 +57,7 @@
             android:background="@drawable/button"
             android:paddingHorizontal="20dp"
             android:text="@string/set_home"
-            android:textColor="@color/on_fill"
+            android:textColor="@color/page"
             android:visibility="gone" />
 
         <ScrollView
@@ -117,7 +126,7 @@
                 android:background="@drawable/button"
                 android:paddingHorizontal="24dp"
                 android:text="@string/done"
-                android:textColor="@color/on_fill" />
+                android:textColor="@color/page" />
         </LinearLayout>
     </LinearLayout>
 
@@ -198,7 +207,7 @@
         android:background="@drawable/bubble"
         android:gravity="center"
         android:importantForAccessibility="no"
-        android:textColor="@color/on_fill"
+        android:textColor="@color/page"
         android:textSize="30sp"
         android:visibility="invisible" />
 
