@@ -4,11 +4,12 @@ import android.app.Activity
 import android.app.ActivityOptions
 import android.app.role.RoleManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
-import android.text.format.DateFormat
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -21,12 +22,13 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ListView
 import android.widget.ScrollView
-import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import java.io.IOException
 import java.text.Collator
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 /** The home page and, on top of it, the list of all apps. */
@@ -101,17 +103,16 @@ class HomeActivity : Activity(), LetterStrip.Listener {
             WindowInsets.CONSUMED
         }
 
-        val datePattern = DateFormat.getBestDateTimePattern(resources.configuration.locales[0], "EEEEdMMMM")
-        findViewById<TextClock>(R.id.date).apply {
-            format12Hour = datePattern
-            format24Hour = datePattern
-        }
+        setUpShortcut(findViewById(R.id.time), Shortcut.CLOCK)
+        setUpShortcut(findViewById(R.id.date), Shortcut.CALENDAR)
 
         adapter = AppListAdapter(this, repository::icon, ::open, ::showOptions)
         list.adapter = adapter
         list.itemsCanFocus = true
 
         home.setOnLongClickListener { showSettings(); true }
+        // The scroll view around it keeps touches from reaching the page.
+        findViewById<View>(R.id.favorites_space).setOnLongClickListener { showSettings(); true }
         home.accessibilityDelegate = HomeActions()
         setHome.setOnClickListener { requestHomeRole() }
         findViewById<View>(R.id.order_done).setOnClickListener { setOrdering(false) }
@@ -438,6 +439,121 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         }
     }
 
+    // Clock and calendar
+
+    private fun setUpShortcut(view: View, shortcut: Shortcut) {
+        view.setOnClickListener { openShortcut(shortcut, it) }
+        view.setOnLongClickListener { showSettings(); true }
+        view.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                OptionsHint.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(
+                    AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, getString(shortcut.openLabel)),
+                )
+            }
+        }
+    }
+
+    private val Shortcut.openLabel
+        get() = when (this) {
+            Shortcut.CLOCK -> R.string.open_clock
+            Shortcut.CALENDAR -> R.string.open_calendar
+        }
+
+    /** The chosen app, or the only one there is. */
+    private fun appFor(shortcut: Shortcut): AppEntry? =
+        store.chosen(shortcut)?.let(repository.catalog::get) ?: repository.appsFor(shortcut).singleOrNull()
+
+    private fun openShortcut(shortcut: Shortcut, view: View) {
+        // Just started: the apps are there in a moment.
+        if (!repository.catalog.loaded) return
+        val app = appFor(shortcut)
+        if (app != null) launch(app, view) else chooseShortcut(shortcut) { launch(it, view) }
+    }
+
+    /** Offers the fitting apps first. With [all], or if none fits, every app. */
+    private fun chooseShortcut(shortcut: Shortcut, all: Boolean = false, then: (AppEntry) -> Unit = {}) {
+        val fitting = if (all) emptyList() else repository.appsFor(shortcut)
+        val (title, detail) = when (shortcut) {
+            Shortcut.CLOCK -> R.string.clock_app to R.string.clock_hint
+            Shortcut.CALENDAR -> R.string.calendar_app to R.string.calendar_hint
+        }
+        show(Sheet(this, getString(title), getString(detail))) {
+            for (app in fitting.ifEmpty { repository.catalog.apps }) {
+                action(app.label) {
+                    store.choose(shortcut, app.key)
+                    then(app)
+                }
+            }
+            if (fitting.isNotEmpty()) action(getString(R.string.other_app)) { chooseShortcut(shortcut, all = true, then) }
+        }
+    }
+
+    // Export and import
+
+    @Suppress("DEPRECATION") // The replacement needs a library.
+    private fun exportSettings() = attempt {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TITLE, "launcher-settings.txt")
+        startActivityForResult(intent, REQUEST_EXPORT)
+    }
+
+    private fun importSettings() = show(Sheet(this, getString(R.string.import_settings), getString(R.string.import_hint))) {
+        action(getString(R.string.choose_file)) {
+            // Any type: some file apps do not know a text file as one. The first line tells.
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            @Suppress("DEPRECATION")
+            attempt { startActivityForResult(intent, REQUEST_IMPORT) }
+        }
+    }
+
+    @Deprecated("The replacement needs a library.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val file = data?.data
+        if (resultCode != RESULT_OK || file == null) return
+        when (requestCode) {
+            REQUEST_EXPORT -> inBackground(R.string.export_failed) {
+                writeFile(file, store.settings.toText(repository.profileNames()))
+                return@inBackground { say(R.string.exported) }
+            }
+            REQUEST_IMPORT -> inBackground(R.string.import_failed) {
+                val settings = LauncherSettings.fromText(readFile(file), repository.profileNames())
+                    ?: throw IOException("Not an exported file")
+                return@inBackground {
+                    store.settings = settings
+                    render()
+                    say(R.string.imported)
+                }
+            }
+        }
+    }
+
+    /** The file may be anywhere, also in an app that loads it from the internet first. */
+    private fun inBackground(failed: Int, work: () -> () -> Unit) {
+        thread {
+            val done = try {
+                work()
+            } catch (e: Exception) {
+                Log.w("Launcher", "Export or import failed", e);
+                { say(failed) }
+            }
+            runOnUiThread(done)
+        }
+    }
+
+    private fun writeFile(file: Uri, text: String) {
+        // "wt" also empties a longer file that is being replaced.
+        val stream = contentResolver.openOutputStream(file, "wt") ?: throw IOException("No access")
+        stream.use { it.write(text.toByteArray()) }
+    }
+
+    private fun readFile(file: Uri): String {
+        val stream = contentResolver.openInputStream(file) ?: throw IOException("No access")
+        return stream.use { String(it.readNBytes(MAX_IMPORT_BYTES)) }
+    }
+
     private fun showOptions(row: Row): Boolean {
         when (row) {
             is Row.App -> showAppOptions(row.app)
@@ -492,6 +608,18 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         show(Sheet(this, getString(R.string.settings), getString(R.string.about, version))) {
             val hidden = store.hidden.mapNotNull { repository.catalog[it] }
             if (hidden.isNotEmpty()) action(getString(R.string.hidden_apps)) { showHidden(hidden) }
+            for (shortcut in Shortcut.entries) {
+                val (label, labelWithApp) = when (shortcut) {
+                    Shortcut.CLOCK -> R.string.clock_app to R.string.clock_app_is
+                    Shortcut.CALENDAR -> R.string.calendar_app to R.string.calendar_app_is
+                }
+                val app = appFor(shortcut)
+                action(if (app == null) getString(label) else getString(labelWithApp, app.label)) {
+                    chooseShortcut(shortcut)
+                }
+            }
+            action(getString(R.string.export_settings)) { exportSettings() }
+            action(getString(R.string.import_settings)) { importSettings() }
             action(getString(if (isDefaultHome) R.string.choose_home else R.string.set_home)) {
                 if (isDefaultHome) attempt { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } else requestHomeRole()
             }
@@ -541,4 +669,12 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     }
 
     private fun say(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    private companion object {
+        const val REQUEST_EXPORT = 1
+        const val REQUEST_IMPORT = 2
+
+        /** Far more than any export. Keeps a wrong, huge file out of memory. */
+        const val MAX_IMPORT_BYTES = 1_000_000
+    }
 }
