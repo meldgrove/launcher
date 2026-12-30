@@ -7,5 +7,6 @@
     <color name="surface">#262626</color>
     <color name="pressed">#24FFFFFF</color>
     <color name="accent">#FAFAFA</color>
+    <color name="icon_dim">#A1A1A1</color>
     <color name="fill">#4A4A4A</color>
 </resources>

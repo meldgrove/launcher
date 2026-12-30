@@ -10,5 +10,7 @@
     <color name="accent">#3D3D3D</color>
     <color name="fill">#3D3D3D</color>
     <color name="on_fill">#FFFFFF</color>
+    <!-- Multiplied with grey icons: unchanged on white, calmer on the dark page. -->
+    <color name="icon_dim">#FFFFFF</color>
     <color name="icon_tile">#3D3D3D</color>
 </resources>
