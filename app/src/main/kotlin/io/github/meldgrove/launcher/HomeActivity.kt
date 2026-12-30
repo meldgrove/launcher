@@ -171,12 +171,14 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         super.onSaveInstanceState(outState)
         if (!isChangingConfigurations) return
         outState.putBoolean(STATE_ALL_APPS, allApps.visibility == View.VISIBLE)
+        outState.putString(STATE_SEARCH, searchField.text.toString())
         outState.putBoolean(STATE_ORDERING, ordering)
         outState.putBoolean(STATE_SETTINGS, sheetInSettings && sheet?.isShowing == true)
     }
 
-    /** Android itself restores the search text and the place in the list. */
+    /** Android restores the place in the list afterwards, so the search results have to be there. */
     private fun restore(state: Bundle) {
+        searchField.setText(state.getString(STATE_SEARCH))
         if (state.getBoolean(STATE_ALL_APPS)) showAllApps()
         if (state.getBoolean(STATE_ORDERING)) setOrdering(true)
         if (state.getBoolean(STATE_SETTINGS)) showSettings()
@@ -222,6 +224,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         searchField.text.clear()
         list.setSelection(0)
         strip.reset()
+        favoritesScroll.scrollTo(0, 0)
         allApps.visibility = View.INVISIBLE
         home.visibility = View.VISIBLE
         fadeIn(home)
@@ -323,6 +326,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
             pullY = event.rawY
         }
         if (!pulling) {
+            // The direction is not known yet.
+            if (event.rawY == pullY) return
             pullsUp = event.rawY < pullY
             if (scroller.canScrollVertically(if (pullsUp) 1 else -1)) {
                 pullY = Float.NaN
@@ -418,15 +423,14 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         return store.favorites.filter { it !in hidden }.mapNotNull(repository.catalog::get)
     }
 
-    /** Everything while there are no favorites, then only what has not been used yet. */
+    /** Gestures that have not been used yet, as part of the hint while there are no favorites. */
     private fun renderTips() {
-        val search = getString(R.string.tip_search)
-        val settings = getString(R.string.tip_settings)
-        favoritesHint.text = listOf(getString(R.string.favorites_empty), search, settings).joinToString(" ")
         val new = listOfNotNull(
-            search.takeIf { !store.knows(Tip.SEARCH) },
-            settings.takeIf { !store.knows(Tip.SETTINGS) },
+            getString(R.string.tip_search).takeIf { !store.knows(Tip.SEARCH) },
+            getString(R.string.tip_settings).takeIf { !store.knows(Tip.SETTINGS) },
         )
+        val hint = listOf(getString(R.string.favorites_empty)) + new
+        favoritesHint.text = hint.joinToString(" ")
         tips.text = new.joinToString("\n")
         val fits = new.isNotEmpty() && !ordering && shownFavorites().isNotEmpty()
         tips.visibility = if (fits) View.VISIBLE else View.INVISIBLE
@@ -858,6 +862,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         const val REQUEST_HOME_FROM_SETTINGS = 3
 
         const val STATE_ALL_APPS = "allApps"
+        const val STATE_SEARCH = "search"
         const val STATE_ORDERING = "ordering"
         const val STATE_SETTINGS = "settings"
 
