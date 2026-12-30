@@ -13,7 +13,7 @@ permission.
 | Slide along the letters | The apps of each letter appear beside the thumb. Lift it and tap one. |
 | Search apps | Finds names from their start, from any word, and without accents. The arrow key opens the first match. |
 | Hold an app | Add it to favorites, move or remove it there, hide it, open its app info, or uninstall it. |
-| Private Space | At the end of the list. Tap to unlock or lock. While it is locked, its apps are not shown; they never appear in search or favorites. |
+| Private Space | At the end of the list. Tap to unlock or lock. While it is locked, its apps are not shown; they never appear in favorites or among other search results. If Android hides Private Space while it is locked, search for "Private Space". |
 | Launcher settings | At the end of the list, or hold an empty spot on the home page: hidden apps and the choice of home app. |
 
 English and German, light and dark, large text and screen readers.

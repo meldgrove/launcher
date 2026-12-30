@@ -250,21 +250,29 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     private fun renderList() {
         val catalog = repository.catalog
-        adapter.rows = if (searching) {
-            search(sections.flatMap { it.apps }, searchField.text.toString(), collator).map { Row.App(it, null) }
-        } else {
-            buildList {
+        val space = catalog.privateSpace
+        val query = searchField.text.toString()
+        adapter.rows = buildList {
+            if (searching) {
+                search(sections.flatMap { it.apps }, query, collator).mapTo(this) { Row.App(it, null) }
+            } else {
                 for (section in sections) {
                     add(Row.Header(section.letter))
                     section.apps.mapTo(this) { Row.App(it, section.letter) }
                 }
-                val space = catalog.privateSpace
-                if (space != null && !(space.locked && space.hideWhenLocked)) {
-                    add(Row.Private(space))
-                    catalog.privateApps.mapTo(this) { Row.App(it, null) }
-                }
-                add(Row.Settings)
             }
+            // Android can hide a locked Private Space. Then only a search for
+            // its full name finds it, as in the system launcher.
+            val showSpace = if (searching) {
+                plain(query.trim()) == plain(getString(R.string.private_space))
+            } else {
+                space != null && !(space.locked && space.hideWhenLocked)
+            }
+            if (space != null && showSpace) {
+                add(Row.Private(space))
+                catalog.privateApps.mapTo(this) { Row.App(it, null) }
+            }
+            if (!searching) add(Row.Settings)
         }
         strip.letters = sections.map { it.letter }
         updateStrip()

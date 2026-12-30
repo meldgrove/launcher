@@ -22,6 +22,7 @@ import java.text.Collator
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 data class PrivateSpace(val user: UserHandle, val locked: Boolean, val hideWhenLocked: Boolean)
 
@@ -43,6 +44,7 @@ class AppRepository(private val context: Context, private val store: Store) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val loadQueued = AtomicBoolean()
+    private val generation = AtomicInteger()
     private val icons = ConcurrentHashMap<AppKey, AppIcon>()
     private val listeners = LinkedHashSet<() -> Unit>()
 
@@ -61,7 +63,12 @@ class AppRepository(private val context: Context, private val store: Store) {
         }
         context.registerReceiver(
             object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) = reload()
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (intent.action == Intent.ACTION_PROFILE_UNAVAILABLE) {
+                        clearPrivateApps(intent.getParcelableExtra(Intent.EXTRA_USER, UserHandle::class.java))
+                    }
+                    reload()
+                }
             },
             filter,
             Context.RECEIVER_NOT_EXPORTED,
@@ -92,7 +99,20 @@ class AppRepository(private val context: Context, private val store: Store) {
         }
     }
 
+    /**
+     * Locking takes private names off the screen at once. A load that began
+     * before may still hold them, so its result no longer counts.
+     */
+    private fun clearPrivateApps(locked: UserHandle?) {
+        generation.incrementAndGet()
+        val space = catalog.privateSpace ?: return
+        if (space.user != locked) return
+        catalog = catalog.copy(privateSpace = space.copy(locked = true), privateApps = emptyList())
+        notifyListeners()
+    }
+
     private fun load() {
+        val generation = generation.get()
         val apps = mutableListOf<AppEntry>()
         val privateApps = mutableListOf<AppEntry>()
         val activities = mutableListOf<Pair<AppKey, LauncherActivityInfo>>()
@@ -133,19 +153,22 @@ class AppRepository(private val context: Context, private val store: Store) {
         val catalog = Catalog(apps, privateSpace, sortedPrivate, loaded = true)
         icons.keys.retainAll(activities.map { it.first }.toSet())
         // Names first, so the list is usable while the icons are drawn.
-        publish(catalog)
+        publish(catalog, generation)
         val missing = activities.filter { !icons.containsKey(it.first) }
         if (missing.isEmpty()) return
         for ((key, activity) in missing) {
             AppIcon.load(context, activity)?.let { icons[key] = it }
         }
-        publish(catalog)
+        publish(catalog, generation)
     }
 
-    private fun publish(catalog: Catalog) = main.post {
+    private fun publish(catalog: Catalog, generation: Int) = main.post {
+        if (generation != this.generation.get()) return@post
         this.catalog = catalog
-        listeners.toList().forEach { it() }
+        notifyListeners()
     }
+
+    private fun notifyListeners() = listeners.toList().forEach { it() }
 
     fun launch(app: AppEntry, source: View): Boolean = attempt {
         val options = ActivityOptions.makeClipRevealAnimation(source, 0, 0, source.width, source.height)
