@@ -49,7 +49,7 @@ class LetterStrip(context: Context, attrs: AttributeSet?) : View(context, attrs)
     private var current = 0
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val bold = Typeface.create(Typeface.SERIF, 700, false)
+    private val bold = Typeface.create(Typeface.DEFAULT, 700, false)
     private val maxText = resources.getDimension(R.dimen.strip_text)
     private val maxStep = resources.getDimension(R.dimen.strip_step)
     private val exclusion = Rect()
@@ -74,8 +74,8 @@ class LetterStrip(context: Context, attrs: AttributeSet?) : View(context, attrs)
         letters.forEachIndexed { index, letter ->
             val center = lettersTop + step * (index + 0.5f)
             val on = index == active
-            paint.typeface = if (on) bold else Typeface.SERIF
-            paint.color = context.getColor(if (on) R.color.text else R.color.muted)
+            paint.typeface = if (on) bold else Typeface.DEFAULT
+            paint.color = context.getColor(if (on) R.color.accent else R.color.muted)
             canvas.drawText(letter, x, center - (paint.ascent() + paint.descent()) / 2, paint)
         }
     }

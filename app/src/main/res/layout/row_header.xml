@@ -3,12 +3,11 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:accessibilityHeading="true"
-    android:background="@drawable/header"
     android:minHeight="@dimen/header_height"
     android:paddingStart="@dimen/page_margin"
     android:paddingTop="@dimen/header_space"
     android:paddingEnd="@dimen/strip_width"
     android:paddingBottom="4dp"
-    android:textColor="@color/text"
+    android:textColor="@color/accent"
     android:textFontWeight="600"
     android:textSize="15sp" />

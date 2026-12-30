@@ -16,13 +16,12 @@
   favorites at the top could not be used.
 - **Nothing needs a gesture.** Screen readers get actions to search from the home
   page and to move favorites up or down, and the back gesture always goes home.
-- **Only greys, like old ink on paper.** The page is soft grey paper, text and
-  symbols are faded ink; dark mode turns the two around. Every shade is a neutral
-  grey, never Meldgrove's Evergreen, pure black or pure white. Serif type, thin
-  lines and square corners take the place of filled shapes.
-- **Icons as printed pictures.** Apps with a symbol for themed icons show it in
-  ink. All others show their icon in small dots, like a photo in an old newspaper,
-  so no app brings its own colors. The names lead, the page stays calm.
+- **Icons in one color, plain background.** Apps with a symbol for themed icons
+  show it in one color, all others their icon in grey. The names lead, the page
+  stays calm.
+- **Only neutral greys.** No color in the app, not even Meldgrove's Evergreen.
+  Symbols, letters and the date are dark grey, on the dark page white. A dark
+  grey fills the shapes behind white text.
 - **The signing key never reaches the build.** Gradle and its plugins build an
   unsigned APK in one job of the release workflow; a separate job signs it.
 - **Private apps stay separate.** They are not among search results and cannot
