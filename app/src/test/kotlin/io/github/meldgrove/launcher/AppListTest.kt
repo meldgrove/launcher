@@ -11,6 +11,8 @@ class AppListTest {
 
     private fun app(label: String) = AppEntry(AppKey("test.${label.hashCode()}/.Main", 0), label)
 
+    private fun List<String>.sorted() = sortedByLabel(map(::app), collator)
+
     private fun labels(apps: List<AppEntry>) = apps.map { it.label }
 
     @Test
@@ -28,24 +30,24 @@ class AppListTest {
 
     @Test
     fun `sections are sorted, symbols first`() {
-        val sections = sectionsOf(listOf("Zebra", "apple", "Äpfel", "1Password", "Aal", "Molly").map(::app), collator)
+        val sections = sectionsOf(listOf("Zebra", "apple", "Äpfel", "1Password", "Aal", "Molly").sorted(), collator)
         assertEquals(listOf("#", "A", "M", "Z"), sections.map { it.letter })
         assertEquals(listOf("Aal", "Äpfel", "apple"), labels(sections[1].apps))
     }
 
     @Test
     fun `search ranks name start, word start, then anywhere`() {
-        val apps = listOf("Roadmap", "Organic Maps", "Maps", "Camera").map(::app)
-        assertEquals(listOf("Maps", "Organic Maps", "Roadmap"), labels(search(apps, " MAP ", collator)))
+        val apps = listOf("Roadmap", "Organic Maps", "Maps", "Camera").sorted()
+        assertEquals(listOf("Maps", "Organic Maps", "Roadmap"), labels(search(apps, " MAP ")))
     }
 
     @Test
     fun `search ignores accents and finds nothing for an empty query`() {
         val apps = listOf(app("Übersetzer"))
-        assertEquals(1, search(apps, "uber", collator).size)
-        assertEquals(1, search(apps, "über", collator).size)
-        assertEquals(0, search(apps, "  ", collator).size)
-        assertEquals(0, search(apps, "xyz", collator).size)
+        assertEquals(1, search(apps, "uber").size)
+        assertEquals(1, search(apps, "über").size)
+        assertEquals(0, search(apps, "  ").size)
+        assertEquals(0, search(apps, "xyz").size)
     }
 
     @Test

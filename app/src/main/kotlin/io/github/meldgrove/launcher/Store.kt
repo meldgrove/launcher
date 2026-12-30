@@ -39,7 +39,7 @@ class Store(context: Context) {
     /** Called when an app is uninstalled. */
     fun forget(packageName: String, userSerial: Long) {
         val gone = { key: AppKey ->
-            key.userSerial == userSerial && key.component.substringBefore('/') == packageName
+            key.userSerial == userSerial && key.packageName == packageName
         }
         favorites = favorites.filterNot(gone)
         hidden = hidden.filterNot(gone)
