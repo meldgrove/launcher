@@ -26,6 +26,19 @@ own. The recent apps screen always belongs to the system launcher.
 Android 17, the version GrapheneOS is based on. Other phones with Android 17
 should work but are not tested.
 
+## Install
+
+Add `https://github.com/meldgrove/launcher` in Obtainium, an app that installs
+and updates apps from GitHub releases. Before the first start, compare the
+certificate in AppVerifier with this one:
+
+```text
+io.github.meldgrove.launcher
+EA:95:74:D3:78:DE:E7:01:43:4D:E2:57:BB:BB:F6:A6:65:77:C8:4F:2D:46:0E:CC:22:38:3A:6B:C9:6A:28:AF
+```
+
+Open the app and tap "Set as home app".
+
 ## Go back to the system launcher
 
 Settings > Apps > Default apps > Home app. Settings also opens from the gear
@@ -54,10 +67,17 @@ Needs JDK 21 and the Android SDK (`ANDROID_HOME`).
 ```
 
 The debug build installs beside a release as `io.github.meldgrove.launcher.debug`.
-For a signed release, set `LAUNCHER_KEYSTORE`, `LAUNCHER_KEYSTORE_PASSWORD` and
-`LAUNCHER_KEY_ALIAS`, then run `./gradlew assembleRelease`.
-
 Why the app is built this way: [docs/decisions.md](docs/decisions.md).
+
+## Releases
+
+For maintainers: Actions > Release > Run workflow, on `main` after CI has
+passed. Choose which part of the version to raise; the first release with
+`minor` is 0.1.0. "Dry run" builds and signs without publishing.
+
+Every release is signed with the same key, or Android rejects the update. The
+workflow reads it from the secrets `LAUNCHER_KEYSTORE_BASE64` and
+`LAUNCHER_KEYSTORE_PASSWORD` and stops if it is a different one.
 
 ## License
 

@@ -5,7 +5,7 @@
 set -eu
 
 apk=$1
-aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n 1)
 
 expected="android.permission.ACCESS_HIDDEN_PROFILES
 android.permission.REQUEST_DELETE_PACKAGES"

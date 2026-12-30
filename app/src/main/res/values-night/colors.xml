@@ -6,6 +6,6 @@
     <color name="sheet">#171717</color>
     <color name="surface">#262626</color>
     <color name="pressed">#24FFFFFF</color>
-    <color name="accent">#7CC9B8</color>
-    <color name="on_accent">#0A0A0A</color>
+    <!-- Evergreen is too dark for text here. It stays as a fill behind white. -->
+    <color name="accent">#FAFAFA</color>
 </resources>

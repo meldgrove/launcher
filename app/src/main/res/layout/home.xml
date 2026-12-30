@@ -48,7 +48,7 @@
             android:background="@drawable/button"
             android:paddingHorizontal="20dp"
             android:text="@string/set_home"
-            android:textColor="@color/on_accent"
+            android:textColor="@color/on_fill"
             android:visibility="gone" />
 
         <ScrollView
@@ -172,7 +172,7 @@
         android:background="@drawable/bubble"
         android:gravity="center"
         android:importantForAccessibility="no"
-        android:textColor="@color/on_accent"
+        android:textColor="@color/on_fill"
         android:textSize="30sp"
         android:visibility="invisible" />
 

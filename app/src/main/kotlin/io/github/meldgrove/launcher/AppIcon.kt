@@ -16,13 +16,13 @@ import kotlin.math.roundToInt
 
 /**
  * A quiet, single-color version of an app icon. Apps with a symbol for themed
- * icons get that symbol in the text color, all others their icon in grey.
+ * icons get that symbol in Evergreen (white in dark mode), all others their icon in grey.
  */
 class AppIcon private constructor(private val bitmap: Bitmap, private val isSymbol: Boolean) {
 
     fun showIn(view: ImageView) {
         view.setImageBitmap(bitmap)
-        view.imageTintList = if (isSymbol) view.context.getColorStateList(R.color.text) else null
+        view.imageTintList = if (isSymbol) view.context.getColorStateList(R.color.accent) else null
     }
 
     companion object {

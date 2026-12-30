@@ -6,7 +6,9 @@
     <color name="sheet">#FFFFFF</color>
     <color name="surface">#F5F5F5</color>
     <color name="pressed">#14000000</color>
+    <!-- Meldgrove's Evergreen for symbols, letters and the date. -->
     <color name="accent">#145D52</color>
-    <color name="on_accent">#FFFFFF</color>
+    <color name="fill">#145D52</color>
+    <color name="on_fill">#FFFFFF</color>
     <color name="icon_tile">#008365</color>
 </resources>

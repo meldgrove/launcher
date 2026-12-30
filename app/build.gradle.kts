@@ -2,6 +2,21 @@ plugins {
     id("com.android.application")
 }
 
+// The release workflow passes the version of the new tag, e.g. 1.2.3 or 1.2.3-rc.1.
+// Other builds use a fixed one.
+val appVersion = providers.gradleProperty("appVersion").getOrElse("0.1.0")
+
+/** Grows with every release; a release candidate comes before its final version. */
+fun versionCodeOf(version: String): Int {
+    val match = requireNotNull(Regex("""(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?""").matchEntire(version)) {
+        "Not a version: $version"
+    }
+    val (major, minor, patch, candidate) = match.destructured
+    val parts = listOf(minor, patch, candidate.ifEmpty { "99" }).map(String::toInt)
+    require(parts.all { it < 100 } && candidate != "99") { "Version part above its limit: $version" }
+    return parts.fold(major.toInt()) { code, part -> code * 100 + part }
+}
+
 android {
     namespace = "io.github.meldgrove.launcher"
     compileSdk {
@@ -13,20 +28,8 @@ android {
         // GrapheneOS only supports its current Android version.
         minSdk = 37
         targetSdk = 37
-        versionCode = 100
-        versionName = "0.1.0"
-    }
-
-    // Releases are signed with a key outside the repository, passed as
-    // environment variables. Without it, the release build stays unsigned.
-    val keystore = providers.environmentVariable("LAUNCHER_KEYSTORE").orNull
-    if (keystore != null) {
-        signingConfigs.create("release") {
-            storeFile = file(keystore)
-            storePassword = providers.environmentVariable("LAUNCHER_KEYSTORE_PASSWORD").get()
-            keyAlias = providers.environmentVariable("LAUNCHER_KEY_ALIAS").get()
-            keyPassword = providers.environmentVariable("LAUNCHER_KEYSTORE_PASSWORD").get()
-        }
+        versionCode = versionCodeOf(appVersion)
+        versionName = appVersion
     }
 
     buildTypes {
@@ -34,11 +37,11 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        // Unsigned: the release workflow signs it, so the key never reaches Gradle.
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            if (keystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
