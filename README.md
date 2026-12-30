@@ -1,4 +1,4 @@
-# Launcher
+# Meldgrove Launcher
 
 A calm home screen for GrapheneOS: a few favorites, a list of all apps, and a
 strip of letters under the thumb. No account, no server, no internet
