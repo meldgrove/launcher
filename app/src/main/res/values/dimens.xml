@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="page_margin">28dp</dimen>
+    <!-- Room for the letter strip beside every row. -->
+    <dimen name="strip_width">48dp</dimen>
+    <dimen name="list_space">24dp</dimen>
+    <dimen name="header_space">20dp</dimen>
+    <dimen name="header_height">44dp</dimen>
+    <dimen name="row_height">56dp</dimen>
+    <dimen name="search_height">56dp</dimen>
+    <dimen name="icon_small">32dp</dimen>
+    <dimen name="icon_large">40dp</dimen>
+    <dimen name="tile_radius">10dp</dimen>
+    <dimen name="strip_step">26dp</dimen>
+    <dimen name="strip_text">13sp</dimen>
+    <dimen name="bubble">64dp</dimen>
+</resources>
