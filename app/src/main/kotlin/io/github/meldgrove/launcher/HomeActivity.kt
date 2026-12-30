@@ -58,7 +58,6 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     /** The favorites, if there are any, and the letters: one entry each in the strip. */
     private var sections: List<Section> = emptyList()
     private var sheet: Sheet? = null
-    private var isDefaultHome = false
     private var keyboardOpen = false
     private var ordering = false
 
@@ -71,6 +70,9 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     /** An app was opened from the list: come back to the home page, not to the list. */
     private var resetWhenHidden = false
+
+    private val isDefaultHome
+        get() = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
 
     private val refresh: () -> Unit = ::render
     private val goHome = OnBackInvokedCallback { showHome() }
@@ -154,10 +156,9 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     override fun onResume() {
         super.onResume()
-        val isDefault = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
+        val isDefault = isDefaultHome
         // Private Space is only visible to the home app.
         if (repository.loadedAsHome == !isDefault) repository.reload()
-        isDefaultHome = isDefault
         setHome.visibility = if (isDefault) View.GONE else View.VISIBLE
     }
 
@@ -468,24 +469,33 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         // Just started: the apps are there in a moment.
         if (!repository.catalog.loaded) return
         val app = appFor(shortcut)
-        if (app != null) launch(app, view) else chooseShortcut(shortcut) { launch(it, view) }
+        if (app != null) launch(app, view) else chooseShortcut(shortcut, onBack = null) { launch(it, view) }
     }
 
     /** Offers the fitting apps first. With [all], or if none fits, every app. */
-    private fun chooseShortcut(shortcut: Shortcut, all: Boolean = false, then: (AppEntry) -> Unit = {}) {
+    private fun chooseShortcut(
+        shortcut: Shortcut,
+        onBack: (() -> Unit)?,
+        all: Boolean = false,
+        then: (AppEntry) -> Unit,
+    ) {
         val fitting = if (all) emptyList() else repository.appsFor(shortcut)
         val (title, detail) = when (shortcut) {
             Shortcut.CLOCK -> R.string.clock_app to R.string.clock_hint
             Shortcut.CALENDAR -> R.string.calendar_app to R.string.calendar_hint
         }
-        show(Sheet(this, getString(title), getString(detail))) {
+        show(Sheet(this, getString(title), getString(detail), onBack)) {
             for (app in fitting.ifEmpty { repository.catalog.apps }) {
                 action(app.label) {
                     store.choose(shortcut, app.key)
                     then(app)
                 }
             }
-            if (fitting.isNotEmpty()) action(getString(R.string.other_app)) { chooseShortcut(shortcut, all = true, then) }
+            if (fitting.isNotEmpty()) {
+                action(getString(R.string.other_app)) {
+                    chooseShortcut(shortcut, onBack = { chooseShortcut(shortcut, onBack, then = then) }, all = true, then)
+                }
+            }
         }
     }
 
@@ -500,7 +510,9 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         startActivityForResult(intent, REQUEST_EXPORT)
     }
 
-    private fun importSettings() = show(Sheet(this, getString(R.string.import_settings), getString(R.string.import_hint))) {
+    private fun importSettings() = show(
+        Sheet(this, getString(R.string.import_settings), getString(R.string.import_hint), ::showSettings),
+    ) {
         action(getString(R.string.choose_file)) {
             // Any type: some file apps do not know a text file as one. The first line tells.
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
@@ -511,6 +523,10 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     @Deprecated("The replacement needs a library.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQUEST_HOME) return
+        // All others were opened from the settings, so they lead back there.
+        showSettings()
+        val settingsSheet = sheet
         val file = data?.data
         if (resultCode != RESULT_OK || file == null) return
         when (requestCode) {
@@ -524,6 +540,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
                 return@inBackground {
                     store.settings = settings
                     render()
+                    // It still shows what was set before.
+                    if (settingsSheet?.isShowing == true) showSettings()
                     say(R.string.imported)
                 }
             }
@@ -606,8 +624,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private fun showSettings() {
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         show(Sheet(this, getString(R.string.settings), getString(R.string.about, version))) {
-            val hidden = store.hidden.mapNotNull { repository.catalog[it] }
-            if (hidden.isNotEmpty()) action(getString(R.string.hidden_apps)) { showHidden(hidden) }
+            val hidden = hiddenApps()
+            if (hidden.isNotEmpty()) action(getString(R.string.hidden_apps)) { showHidden() }
             for (shortcut in Shortcut.entries) {
                 val (label, labelWithApp) = when (shortcut) {
                     Shortcut.CLOCK -> R.string.clock_app to R.string.clock_app_is
@@ -615,31 +633,44 @@ class HomeActivity : Activity(), LetterStrip.Listener {
                 }
                 val app = appFor(shortcut)
                 action(if (app == null) getString(label) else getString(labelWithApp, app.label)) {
-                    chooseShortcut(shortcut)
+                    chooseShortcut(shortcut, onBack = ::showSettings) { showSettings() }
                 }
             }
             action(getString(R.string.export_settings)) { exportSettings() }
             action(getString(R.string.import_settings)) { importSettings() }
             action(getString(if (isDefaultHome) R.string.choose_home else R.string.set_home)) {
-                if (isDefaultHome) attempt { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } else requestHomeRole()
+                chooseHome()
             }
         }
     }
 
-    private fun showHidden(hidden: List<AppEntry>) =
-        show(Sheet(this, getString(R.string.hidden_apps), getString(R.string.hidden_hint))) {
-            for (app in sortedByLabel(hidden, collator)) {
+    private fun hiddenApps() = sortedByLabel(store.hidden.mapNotNull(repository.catalog::get), collator)
+
+    /** Stays open until the last app is shown again. */
+    private fun showHidden(): Unit =
+        show(Sheet(this, getString(R.string.hidden_apps), getString(R.string.hidden_hint), ::showSettings)) {
+            for (app in hiddenApps()) {
                 action(app.label) {
                     store.unhide(app.key)
                     render()
+                    if (hiddenApps().isEmpty()) showSettings() else showHidden()
                 }
             }
         }
 
-    @Suppress("DEPRECATION") // The result is read in onResume.
-    private fun requestHomeRole() = attempt {
+    @Suppress("DEPRECATION") // The replacement needs a library.
+    private fun chooseHome() {
+        if (isDefaultHome) {
+            attempt { startActivityForResult(Intent(Settings.ACTION_HOME_SETTINGS), REQUEST_HOME_FROM_SETTINGS) }
+        } else {
+            requestHomeRole(REQUEST_HOME_FROM_SETTINGS)
+        }
+    }
+
+    @Suppress("DEPRECATION") // Whether it worked is read in onResume.
+    private fun requestHomeRole(request: Int = REQUEST_HOME) = attempt {
         startActivityForResult(
-            getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME), 0,
+            getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME), request,
         )
     }
 
@@ -671,8 +702,10 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private fun say(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     private companion object {
+        const val REQUEST_HOME = 0
         const val REQUEST_EXPORT = 1
         const val REQUEST_IMPORT = 2
+        const val REQUEST_HOME_FROM_SETTINGS = 3
 
         /** Far more than any export. Keeps a wrong, huge file out of memory. */
         const val MAX_IMPORT_BYTES = 1_000_000

@@ -16,6 +16,10 @@
   favorites at the top could not be used.
 - **Nothing needs a gesture.** Screen readers get actions to search from the home
   page and to move favorites up or down, and the back gesture always goes home.
+- **Leaving goes one step back.** In a sheet opened from the settings, the back
+  gesture, the arrow and a tap beside it all return to the sheet before. After
+  choosing something, or coming back from a system screen, the settings are
+  open again with the new state. Only the home button closes everything.
 - **Icons in one color, plain background.** Apps with a symbol for themed icons
   show it in one color, all others their icon in grey. The names lead, the page
   stays calm.

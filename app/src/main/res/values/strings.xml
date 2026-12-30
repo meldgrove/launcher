@@ -15,6 +15,7 @@
     <string name="favorites">Favorites</string>
     <string name="change_order">Change order</string>
     <string name="order_hint">Drag to change the order</string>
+    <string name="back">Back</string>
     <string name="done">Done</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
