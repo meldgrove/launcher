@@ -134,6 +134,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     override fun onStop() {
         super.onStop()
+        // A private app's name must not wait here until the screen is on again.
+        sheet?.dismiss()
         if (resetWhenHidden) showHome()
     }
 
