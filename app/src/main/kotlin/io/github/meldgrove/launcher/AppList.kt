@@ -83,6 +83,13 @@ fun sectionsOf(apps: List<AppEntry>, collator: Collator): List<Section> =
 fun sortedByLabel(apps: List<AppEntry>, collator: Collator): List<AppEntry> =
     apps.sortedWith(compareBy<AppEntry, String>(collator) { it.label }.thenBy { it.key.encode() })
 
+/** Finds an entry of the launcher itself: [query] starts its name or a word in it. */
+fun startsNameOrWord(name: String, query: String): Boolean {
+    val wanted = plain(query.trim())
+    val text = plain(name)
+    return wanted.isNotEmpty() && (text.startsWith(wanted) || text.split(wordBreak).any { it.startsWith(wanted) })
+}
+
 /**
  * Best matches first: start of the name, start of a word, anywhere in the name.
  * Expects [apps] sorted by name and keeps their order among equal matches.

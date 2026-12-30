@@ -3,7 +3,9 @@ package io.github.meldgrove.launcher
 import java.text.Collator
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppListTest {
@@ -67,5 +69,14 @@ class AppListTest {
         for (bad in listOf("", "x", "|a/b", "x|a/b", "0|", "0|a", "0|/b", "0|a/", "\u0000")) assertNull(bad, AppKey.decode(bad))
         assertEquals(listOf(AppKey("a/b", 1)), AppKey.decodeList("junk\n1|a/b\n1|a/b\n\n2|"))
         assertEquals(emptyList<AppKey>(), AppKey.decodeList(null))
+    }
+
+    @Test
+    fun `search finds the launcher's own entries from the start of a word`() {
+        assertTrue(startsNameOrWord("Launcher settings", "laun"))
+        assertTrue(startsNameOrWord("Launcher settings", " Settings"))
+        assertTrue(startsNameOrWord("Launcher settings", "launcher s"))
+        assertFalse(startsNameOrWord("Launcher settings", "ting"))
+        assertFalse(startsNameOrWord("Launcher settings", " "))
     }
 }

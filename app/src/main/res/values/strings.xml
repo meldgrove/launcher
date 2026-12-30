@@ -4,7 +4,9 @@
     <string name="search">Search apps</string>
     <string name="search_clear">Clear search</string>
     <string name="search_empty">No app with this name</string>
-    <string name="favorites_empty">Slide along the letters to see all apps. Hold an app to add it to this page. Swipe down to search.</string>
+    <string name="favorites_empty">Slide along the letters or swipe up to see all apps. Hold an app to add it to this page.</string>
+    <string name="tip_search">Swipe down to search.</string>
+    <string name="tip_settings">Hold an empty spot for settings.</string>
     <string name="set_home">Set as home app</string>
     <string name="choose_home">Choose home app</string>
     <string name="letters">App letters</string>
@@ -15,12 +17,15 @@
     <string name="favorites">Favorites</string>
     <string name="change_order">Change order</string>
     <string name="order_hint">Drag to change the order</string>
+    <string name="back">Back</string>
     <string name="done">Done</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="hide">Hide app</string>
     <string name="app_info">App info</string>
     <string name="uninstall">Uninstall</string>
+    <string name="app_hidden">%1$s is hidden. Launcher settings can show it again.</string>
+    <string name="undo">Undo</string>
     <string name="hidden_apps">Hidden apps</string>
     <string name="hidden_hint">Tap an app to show it again.</string>
     <string name="settings">Launcher settings</string>
@@ -33,6 +38,9 @@
     <string name="calendar_app_is">Calendar app: %1$s</string>
     <string name="calendar_hint">Opens when you tap the date.</string>
     <string name="other_app">Other app</string>
+    <string name="automatic">Automatic: %1$s</string>
+    <string name="ask_next_time">Ask next time</string>
+    <string name="chosen">Chosen</string>
     <string name="export_settings">Export settings</string>
     <string name="exported">Settings exported</string>
     <string name="export_failed">The settings could not be exported</string>
@@ -40,12 +48,15 @@
     <string name="import_hint">Replaces your favorites, hidden apps, and clock and calendar app.</string>
     <string name="choose_file">Choose file</string>
     <string name="imported">Settings imported</string>
+    <string name="import_undo">Undo import</string>
+    <string name="import_undone">Your settings are as before the import</string>
     <string name="import_failed">This file holds no launcher settings, or it cannot be read</string>
     <string name="about">Version %1$s. Works without internet access.</string>
     <string name="private_space">Private Space</string>
     <string name="private_unlock">Locked. Tap to unlock.</string>
     <string name="private_lock">Unlocked. Tap to lock.</string>
     <string name="private_settings">Private Space settings</string>
-    <string name="cannot_open">%1$s cannot be opened</string>
-    <string name="cannot_do">This does not work on this phone</string>
+    <string name="app_unavailable">%1$s is not available</string>
+    <string name="cannot_do">This did not work</string>
+    <string name="no_app_for_this">This phone has no app for this</string>
 </resources>
