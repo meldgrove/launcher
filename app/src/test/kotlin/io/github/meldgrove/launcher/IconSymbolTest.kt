@@ -63,6 +63,13 @@ class IconSymbolTest {
         assertNull("one color", symbolOf(icon { _, _ -> red }, size))
         assertNull("picture", symbolOf(icon { x, y -> if ((x / 5 + y / 5) % 2 == 0) black else white }, size))
         assertNull(
+            "thin border",
+            symbolOf(
+                icon { x, y -> if (inLogo(x, y)) red else if (x in 1..38 && y in 1..38) white else black },
+                size,
+            ),
+        )
+        assertNull(
             "drawing without a background",
             symbolOf(icon { x, y -> if (x in 15..24) red else if (y in 15..24) white else clear }, size),
         )

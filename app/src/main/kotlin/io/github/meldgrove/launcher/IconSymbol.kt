@@ -49,7 +49,7 @@ fun symbolOf(pixels: IntArray, size: Int): IntArray? {
     return when {
         hasBackground && high - low >= MIN_CONTRAST -> IntArray(pixels.size) {
             if (isSolid(it)) ((distances[it] - low) * 255 / (high - low)).coerceIn(0, 255) else 0
-        }
+        }.takeIf { it.sum() < solid.size * 255 * 3 / 4 } // Else only a border was taken for the background.
         !hasBackground && high < MIN_CONTRAST -> IntArray(pixels.size) { pixels[it] ushr 24 }
         else -> null
     }
