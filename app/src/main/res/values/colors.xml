@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Only neutral greys: faded ink on grey paper. -->
-    <color name="page">#E2E2E2</color>
-    <color name="text">#2A2A2A</color>
-    <color name="muted">#5A5A5A</color>
-    <color name="rule">#8C8C8C</color>
-    <color name="sheet">#EAEAEA</color>
-    <color name="surface">#D4D4D4</color>
+    <color name="page">#FFFFFF</color>
+    <color name="text">#0A0A0A</color>
+    <color name="muted">#696969</color>
+    <color name="sheet">#FFFFFF</color>
+    <color name="surface">#F5F5F5</color>
     <color name="pressed">#14000000</color>
-    <color name="icon_paper">#E2E2E2</color>
+    <!-- Only neutral greys. This one is for symbols, letters and the date. -->
+    <color name="accent">#3D3D3D</color>
+    <color name="fill">#3D3D3D</color>
+    <color name="on_fill">#FFFFFF</color>
+    <color name="icon_tile">#3D3D3D</color>
 </resources>
