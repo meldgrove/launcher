@@ -15,6 +15,7 @@
         android:layout_height="@dimen/icon_large"
         android:background="@drawable/icon_tile"
         android:clipToOutline="true"
+        android:foreground="@drawable/icon_tile"
         android:importantForAccessibility="no" />
 
     <TextView

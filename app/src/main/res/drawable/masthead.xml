@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A thick and a thin line, as below the title of an old newspaper. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:height="2dp"
+        android:gravity="top">
+        <color android:color="@color/text" />
+    </item>
+    <item
+        android:height="1dp"
+        android:gravity="bottom">
+        <color android:color="@color/text" />
+    </item>
+</layer-list>
