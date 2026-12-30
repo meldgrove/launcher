@@ -61,6 +61,7 @@
             android:textSize="15sp" />
 
         <ScrollView
+            android:id="@+id/sheet_scroll"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -72,5 +73,43 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
         </ScrollView>
+
+        <ListView
+            android:id="@+id/sheet_apps"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:divider="@null"
+            android:listSelector="@android:color/transparent"
+            android:overScrollMode="never"
+            android:scrollbars="none"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/sheet_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:paddingHorizontal="@dimen/page_margin"
+            android:paddingVertical="16dp"
+            android:text="@string/search_empty"
+            android:textColor="@color/muted"
+            android:textSize="18sp"
+            android:visibility="gone" />
+
+        <EditText
+            android:id="@+id/sheet_search"
+            style="@style/SearchBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autofillHints=""
+            android:hint="@string/search"
+            android:imeOptions="actionDone|flagNoExtractUi|flagNoPersonalizedLearning"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions"
+            android:maxLines="1"
+            android:textColor="@color/text"
+            android:textColorHint="@color/muted"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>

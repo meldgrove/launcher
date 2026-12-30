@@ -95,35 +95,50 @@
 
         <!-- Always takes its room, as high as the search field on the other page,
              so the favorites end level with the last letter. -->
-        <LinearLayout
-            android:id="@+id/order_bar"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:minHeight="80dp"
-            android:orientation="horizontal"
-            android:paddingHorizontal="@dimen/page_margin"
-            android:visibility="invisible">
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:id="@+id/order_bar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="@dimen/bottom_bar"
+                android:orientation="horizontal"
+                android:paddingHorizontal="@dimen/page_margin"
+                android:visibility="invisible">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
+                    android:layout_weight="1"
+                    android:text="@string/order_hint"
+                    android:textColor="@color/muted"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/order_done"
+                    style="@style/Action"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/button"
+                    android:paddingHorizontal="24dp"
+                    android:text="@string/done"
+                    android:textColor="@color/on_fill" />
+            </LinearLayout>
 
             <TextView
-                android:layout_width="0dp"
+                android:id="@+id/tips"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="16dp"
-                android:layout_weight="1"
-                android:text="@string/order_hint"
+                android:gravity="center_vertical"
+                android:minHeight="@dimen/bottom_bar"
+                android:paddingHorizontal="@dimen/page_margin"
                 android:textColor="@color/muted"
                 android:textSize="15sp" />
-
-            <TextView
-                android:id="@+id/order_done"
-                style="@style/Action"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/button"
-                android:paddingHorizontal="24dp"
-                android:text="@string/done"
-                android:textColor="@color/on_fill" />
-        </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 
     <LinearLayout
@@ -214,4 +229,41 @@
         android:layout_gravity="end"
         android:layout_marginTop="160dp"
         android:layout_marginBottom="88dp" />
+
+    <LinearLayout
+        android:id="@+id/notice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_margin="12dp"
+        android:background="@drawable/bubble"
+        android:clickable="true"
+        android:focusable="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingEnd="4dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/notice_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityLiveRegion="polite"
+            android:paddingVertical="12dp"
+            android:textColor="@color/on_fill"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/notice_undo"
+            style="@style/Action"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:paddingHorizontal="16dp"
+            android:text="@string/undo"
+            android:textColor="@color/on_fill"
+            android:textFontWeight="600" />
+    </LinearLayout>
 </FrameLayout>

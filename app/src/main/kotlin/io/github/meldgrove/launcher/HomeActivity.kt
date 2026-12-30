@@ -3,6 +3,7 @@ package io.github.meldgrove.launcher
 import android.app.Activity
 import android.app.ActivityOptions
 import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -15,6 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.inputmethod.EditorInfo
@@ -41,7 +43,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private lateinit var favorites: FavoriteList
     private lateinit var favoritesScroll: ScrollView
     private lateinit var orderBar: View
-    private lateinit var favoritesHint: View
+    private lateinit var tips: TextView
+    private lateinit var favoritesHint: TextView
     private lateinit var setHome: View
     private lateinit var allApps: View
     private lateinit var list: ListView
@@ -50,6 +53,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private lateinit var searchClear: View
     private lateinit var strip: LetterStrip
     private lateinit var bubble: TextView
+    private lateinit var notice: View
     private lateinit var adapter: AppListAdapter
 
     /** All apps but the hidden and private ones, sorted by name. */
@@ -58,6 +62,12 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     /** The favorites, if there are any, and the letters: one entry each in the strip. */
     private var sections: List<Section> = emptyList()
     private var sheet: Sheet? = null
+
+    /** [sheet] is the settings or was opened from there. */
+    private var sheetInSettings = false
+
+    /** [sheet] is about one app, which may be private. */
+    private var sheetOfApp = false
     private var keyboardOpen = false
     private var ordering = false
 
@@ -86,6 +96,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         favoritesHint = findViewById(R.id.favorites_hint)
         favoritesScroll = findViewById(R.id.favorites_scroll)
         orderBar = findViewById(R.id.order_bar)
+        tips = findViewById(R.id.tips)
         setHome = findViewById(R.id.set_home)
         allApps = findViewById(R.id.all_apps)
         list = findViewById(R.id.list)
@@ -94,6 +105,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         searchClear = findViewById(R.id.search_clear)
         strip = findViewById(R.id.strip)
         bubble = findViewById(R.id.bubble)
+        notice = findViewById(R.id.notice)
 
         findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.getInsets(
@@ -112,9 +124,9 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         list.adapter = adapter
         list.itemsCanFocus = true
 
-        home.setOnLongClickListener { showSettings(); true }
+        home.setOnLongClickListener { settingsByHolding() }
         // The scroll view around it keeps touches from reaching the page.
-        findViewById<View>(R.id.favorites_space).setOnLongClickListener { showSettings(); true }
+        findViewById<View>(R.id.favorites_space).setOnLongClickListener { settingsByHolding() }
         home.accessibilityDelegate = HomeActions()
         setHome.setOnClickListener { requestHomeRole() }
         findViewById<View>(R.id.order_done).setOnClickListener { setOrdering(false) }
@@ -131,7 +143,12 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         searchField.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
+            private var last = ""
+
+            override fun afterTextChanged(s: Editable) {
+                // Android also sets the unchanged text when it restores the page.
+                if (s.toString() == last) return
+                last = s.toString()
                 renderList()
                 list.setSelection(0)
             }
@@ -146,6 +163,23 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         repository.awaitFavorites()
         repository.addListener(refresh)
         render()
+        savedInstanceState?.let(::restore)
+    }
+
+    /** Switching between light and dark builds the page anew. It must look as before. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!isChangingConfigurations) return
+        outState.putBoolean(STATE_ALL_APPS, allApps.visibility == View.VISIBLE)
+        outState.putBoolean(STATE_ORDERING, ordering)
+        outState.putBoolean(STATE_SETTINGS, sheetInSettings && sheet?.isShowing == true)
+    }
+
+    /** Android itself restores the search text and the place in the list. */
+    private fun restore(state: Bundle) {
+        if (state.getBoolean(STATE_ALL_APPS)) showAllApps()
+        if (state.getBoolean(STATE_ORDERING)) setOrdering(true)
+        if (state.getBoolean(STATE_SETTINGS)) showSettings()
     }
 
     override fun onDestroy() {
@@ -165,7 +199,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     override fun onStop() {
         super.onStop()
         // A private app's name must not wait here until the screen is on again.
-        sheet?.dismiss()
+        if (sheetOfApp) sheet?.dismiss()
+        hideNotice()
         if (resetWhenHidden) showHome()
     }
 
@@ -180,6 +215,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     private fun showHome() {
         resetWhenHidden = false
+        hideNotice()
         setOrdering(false)
         if (allApps.visibility != View.VISIBLE) return
         hideKeyboard()
@@ -194,6 +230,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     private fun showAllApps() {
         if (allApps.visibility == View.VISIBLE) return
+        hideNotice()
         home.visibility = View.INVISIBLE
         allApps.visibility = View.VISIBLE
         fadeIn(allApps)
@@ -220,6 +257,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         updateStrip()
         updateBack()
         renderFavorites(repository.catalog)
+        renderTips()
     }
 
     private fun fadeIn(view: View) {
@@ -228,6 +266,8 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     }
 
     private fun showSearch() {
+        store.learned(Tip.SEARCH)
+        renderTips()
         showAllApps()
         searchField.requestFocus()
         getSystemService(InputMethodManager::class.java).showSoftInput(searchField, 0)
@@ -238,13 +278,15 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         searchField.clearFocus()
     }
 
-    // Pulling down: from the home page to search, from the top of the list back home
+    // Pulling a page past its end: the home page down to search and up to all
+    // apps, the list down to go back home
 
     private val pullDistance by lazy { resources.getDimension(R.dimen.pull) }
     private val touchSlop by lazy { ViewConfiguration.get(this).scaledTouchSlop }
     private var pullX = 0f
     private var pullY = Float.NaN
     private var pulling = false
+    private var pullsUp = false
     private var pullAllowed = false
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -276,15 +318,19 @@ class HomeActivity : Activity(), LetterStrip.Listener {
     private fun trackPull(event: MotionEvent) {
         val page = currentPage()
         val scroller = if (page === allApps) list else favoritesScroll
-        if (!pulling && scroller.canScrollVertically(-1)) {
-            pullY = Float.NaN
-            return
-        }
         if (pullY.isNaN()) {
             pullX = event.rawX
             pullY = event.rawY
         }
-        val distance = event.rawY - pullY
+        if (!pulling) {
+            pullsUp = event.rawY < pullY
+            if (scroller.canScrollVertically(if (pullsUp) 1 else -1)) {
+                pullY = Float.NaN
+                return
+            }
+            if (pullsUp && page === allApps) return
+        }
+        val distance = if (pullsUp) pullY - event.rawY else event.rawY - pullY
         if (!pulling) {
             if (distance < touchSlop || distance < abs(event.rawX - pullX)) return
             pulling = true
@@ -295,14 +341,18 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         }
         val progress = ((distance - touchSlop) / pullDistance).coerceIn(0f, 1f)
         page.animate().cancel()
-        page.translationY = progress * pullDistance / 2
+        page.translationY = progress * pullDistance / if (pullsUp) -2 else 2
         page.alpha = 1f - progress / 2
         if (progress < 1f) return
         // Done. The rest of this touch belongs to nobody.
         pullAllowed = false
         page.translationY = 0f
         page.alpha = 1f
-        if (page === allApps) showHome() else showSearch()
+        when {
+            page === allApps -> showHome()
+            pullsUp -> showAllApps()
+            else -> showSearch()
+        }
     }
 
     // Letters
@@ -328,8 +378,9 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         val top = if (strip.visibility == View.VISIBLE) strip.top - home.top + strip.lettersTop.toInt() - headerSpace else 0
         val space = maxOf(top, resources.getDimensionPixelSize(R.dimen.list_space))
         if (list.paddingTop == space) return
+        val atTop = list.firstVisiblePosition == 0
         list.setPadding(0, space, 0, list.paddingBottom)
-        list.setSelection(0)
+        if (atTop) list.setSelection(0)
     }
 
     private fun updateStrip() {
@@ -358,10 +409,28 @@ class HomeActivity : Activity(), LetterStrip.Listener {
             listOf(Section(FAVORITES_LETTER, favorites)) + letterSections
         }
         renderFavorites(catalog)
+        renderTips()
         renderList()
     }
 
-    private fun shownFavorites() = store.favorites.mapNotNull(repository.catalog::get)
+    private fun shownFavorites(): List<AppEntry> {
+        val hidden = store.hidden.toSet()
+        return store.favorites.filter { it !in hidden }.mapNotNull(repository.catalog::get)
+    }
+
+    /** Everything while there are no favorites, then only what has not been used yet. */
+    private fun renderTips() {
+        val search = getString(R.string.tip_search)
+        val settings = getString(R.string.tip_settings)
+        favoritesHint.text = listOf(getString(R.string.favorites_empty), search, settings).joinToString(" ")
+        val new = listOfNotNull(
+            search.takeIf { !store.knows(Tip.SEARCH) },
+            settings.takeIf { !store.knows(Tip.SETTINGS) },
+        )
+        tips.text = new.joinToString("\n")
+        val fits = new.isNotEmpty() && !ordering && shownFavorites().isNotEmpty()
+        tips.visibility = if (fits) View.VISIBLE else View.INVISIBLE
+    }
 
     private fun renderFavorites(catalog: Catalog) {
         // Rebuilt when the row is dropped.
@@ -412,7 +481,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
                 add(Row.Private(space))
                 catalog.privateApps.mapTo(this) { Row.App(it, null) }
             }
-            if (!searching) add(Row.Settings)
+            if (!searching || startsNameOrWord(getString(R.string.settings), query)) add(Row.Settings)
         }
         strip.letters = sections.map { it.letter }
         updateStrip()
@@ -436,7 +505,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         if (repository.launch(app, view)) {
             resetWhenHidden = true
         } else {
-            Toast.makeText(this, getString(R.string.cannot_open, app.label), Toast.LENGTH_SHORT).show()
+            sayUnavailable(app)
         }
     }
 
@@ -444,7 +513,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     private fun setUpShortcut(view: View, shortcut: Shortcut) {
         view.setOnClickListener { openShortcut(shortcut, it) }
-        view.setOnLongClickListener { showSettings(); true }
+        view.setOnLongClickListener { settingsByHolding() }
         view.accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                 OptionsHint.onInitializeAccessibilityNodeInfo(host, info)
@@ -469,34 +538,55 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         // Just started: the apps are there in a moment.
         if (!repository.catalog.loaded) return
         val app = appFor(shortcut)
-        if (app != null) launch(app, view) else chooseShortcut(shortcut, onBack = null) { launch(it, view) }
+        if (app != null) launch(app, view) else chooseShortcut(shortcut, view)
     }
 
-    /** Offers the fitting apps first. With [all], or if none fits, every app. */
-    private fun chooseShortcut(
-        shortcut: Shortcut,
-        onBack: (() -> Unit)?,
-        all: Boolean = false,
-        then: (AppEntry) -> Unit,
-    ) {
-        val fitting = if (all) emptyList() else repository.appsFor(shortcut)
+    /**
+     * Offers the fitting apps first. Opens the chosen one from the view
+     * [launchFrom], or goes back to the settings if there is none.
+     */
+    private fun chooseShortcut(shortcut: Shortcut, launchFrom: View?) {
+        val fromSettings = launchFrom == null
+        val fitting = repository.appsFor(shortcut)
+        if (fitting.isEmpty() && !fromSettings) return chooseAnyApp(shortcut, launchFrom, onBack = null)
+        val chosen = store.chosen(shortcut)?.let(repository.catalog::get)
+        val sheet = shortcutSheet(shortcut, if (fromSettings) ::showSettings else null)
+        show(sheet, inSettings = fromSettings) {
+            for (app in (fitting + listOfNotNull(chosen)).distinct()) {
+                app(app, repository.icon(app.key), app == chosen) { choose(shortcut, app, launchFrom) }
+            }
+            if (fromSettings) {
+                val only = fitting.singleOrNull()
+                val label = if (only == null) getString(R.string.ask_next_time) else getString(R.string.automatic, only.label)
+                action(label, chosen == null) {
+                    store.choose(shortcut, null)
+                    showSettings()
+                }
+            }
+            action(getString(R.string.other_app)) {
+                chooseAnyApp(shortcut, launchFrom) { chooseShortcut(shortcut, launchFrom) }
+            }
+        }
+    }
+
+    private fun chooseAnyApp(shortcut: Shortcut, launchFrom: View?, onBack: (() -> Unit)?) =
+        show(shortcutSheet(shortcut, onBack), inSettings = launchFrom == null) {
+            searchableApps(repository.catalog.apps, repository::icon, store.chosen(shortcut)) {
+                choose(shortcut, it, launchFrom)
+            }
+        }
+
+    private fun shortcutSheet(shortcut: Shortcut, onBack: (() -> Unit)?): Sheet {
         val (title, detail) = when (shortcut) {
             Shortcut.CLOCK -> R.string.clock_app to R.string.clock_hint
             Shortcut.CALENDAR -> R.string.calendar_app to R.string.calendar_hint
         }
-        show(Sheet(this, getString(title), getString(detail), onBack)) {
-            for (app in fitting.ifEmpty { repository.catalog.apps }) {
-                action(app.label) {
-                    store.choose(shortcut, app.key)
-                    then(app)
-                }
-            }
-            if (fitting.isNotEmpty()) {
-                action(getString(R.string.other_app)) {
-                    chooseShortcut(shortcut, onBack = { chooseShortcut(shortcut, onBack, then = then) }, all = true, then)
-                }
-            }
-        }
+        return Sheet(this, getString(title), getString(detail), onBack)
+    }
+
+    private fun choose(shortcut: Shortcut, app: AppEntry, launchFrom: View?) {
+        store.choose(shortcut, app.key)
+        if (launchFrom == null) showSettings() else launch(app, launchFrom)
     }
 
     // Export and import
@@ -512,6 +602,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     private fun importSettings() = show(
         Sheet(this, getString(R.string.import_settings), getString(R.string.import_hint), ::showSettings),
+        inSettings = true,
     ) {
         action(getString(R.string.choose_file)) {
             // Any type: some file apps do not know a text file as one. The first line tells.
@@ -538,7 +629,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
                 val settings = LauncherSettings.fromText(readFile(file), repository.profileNames())
                     ?: throw IOException("Not an exported file")
                 return@inBackground {
-                    store.settings = settings
+                    store.import(settings)
                     render()
                     // It still shows what was set before.
                     if (settingsSheet?.isShowing == true) showSettings()
@@ -593,7 +684,7 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         return true
     }
 
-    private fun showAppOptions(app: AppEntry) = show(Sheet(this, app.label)) {
+    private fun showAppOptions(app: AppEntry) = show(Sheet(this, app.label), ofApp = true) {
         // Names of private apps must not stay visible once the space is locked.
         if (!app.isPrivate) {
             val favorites = shownFavorites().map { it.key }
@@ -608,9 +699,9 @@ class HomeActivity : Activity(), LetterStrip.Listener {
             } else {
                 change(R.string.add_favorite) { store.addFavorite(app.key) }
             }
-            change(R.string.hide) { store.hide(app.key) }
+            action(getString(R.string.hide)) { hide(app) }
         }
-        action(getString(R.string.app_info)) { if (!repository.showInfo(app)) say(R.string.cannot_do) }
+        action(getString(R.string.app_info)) { if (!repository.showInfo(app)) sayUnavailable(app) }
         if (app.canUninstall) {
             action(getString(R.string.uninstall)) { attempt { startActivity(repository.uninstallIntent(app)) } }
         }
@@ -621,9 +712,47 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         render()
     }
 
+    private fun hide(app: AppEntry) {
+        store.hide(app.key)
+        render()
+        showNotice(getString(R.string.app_hidden, app.label)) {
+            store.unhide(app.key)
+            render()
+        }
+    }
+
+    /** Tells what was just done, for a few seconds, with a way to undo it. */
+    private fun showNotice(text: String, undo: () -> Unit) {
+        hideNotice()
+        findViewById<TextView>(R.id.notice_text).text = text
+        findViewById<View>(R.id.notice_undo).setOnClickListener {
+            hideNotice()
+            undo()
+        }
+        notice.visibility = View.VISIBLE
+        val time = getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(
+            NOTICE_MS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS,
+        )
+        notice.postDelayed(noticeEnds, time.toLong())
+    }
+
+    private val noticeEnds = Runnable(::hideNotice)
+
+    private fun hideNotice() {
+        notice.removeCallbacks(noticeEnds)
+        notice.visibility = View.GONE
+    }
+
+    private fun settingsByHolding(): Boolean {
+        store.learned(Tip.SETTINGS)
+        renderTips()
+        showSettings()
+        return true
+    }
+
     private fun showSettings() {
         val version = packageManager.getPackageInfo(packageName, 0).versionName
-        show(Sheet(this, getString(R.string.settings), getString(R.string.about, version))) {
+        show(Sheet(this, getString(R.string.settings), getString(R.string.about, version)), inSettings = true) {
             val hidden = hiddenApps()
             if (hidden.isNotEmpty()) action(getString(R.string.hidden_apps)) { showHidden() }
             for (shortcut in Shortcut.entries) {
@@ -633,11 +762,19 @@ class HomeActivity : Activity(), LetterStrip.Listener {
                 }
                 val app = appFor(shortcut)
                 action(if (app == null) getString(label) else getString(labelWithApp, app.label)) {
-                    chooseShortcut(shortcut, onBack = ::showSettings) { showSettings() }
+                    chooseShortcut(shortcut, launchFrom = null)
                 }
             }
             action(getString(R.string.export_settings)) { exportSettings() }
             action(getString(R.string.import_settings)) { importSettings() }
+            if (store.beforeImport != null) {
+                action(getString(R.string.import_undo)) {
+                    store.undoImport()
+                    render()
+                    showSettings()
+                    say(R.string.import_undone)
+                }
+            }
             action(getString(if (isDefaultHome) R.string.choose_home else R.string.set_home)) {
                 chooseHome()
             }
@@ -648,9 +785,12 @@ class HomeActivity : Activity(), LetterStrip.Listener {
 
     /** Stays open until the last app is shown again. */
     private fun showHidden(): Unit =
-        show(Sheet(this, getString(R.string.hidden_apps), getString(R.string.hidden_hint), ::showSettings)) {
+        show(
+            Sheet(this, getString(R.string.hidden_apps), getString(R.string.hidden_hint), ::showSettings),
+            inSettings = true,
+        ) {
             for (app in hiddenApps()) {
-                action(app.label) {
+                app(app, repository.icon(app.key)) {
                     store.unhide(app.key)
                     render()
                     if (hiddenApps().isEmpty()) showSettings() else showHidden()
@@ -674,15 +814,21 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         )
     }
 
-    private fun show(next: Sheet, build: Sheet.() -> Unit) {
+    private fun show(next: Sheet, inSettings: Boolean = false, ofApp: Boolean = false, build: Sheet.() -> Unit) {
         sheet?.dismiss()
+        hideNotice()
+        sheetInSettings = inSettings
+        sheetOfApp = ofApp
         next.build()
         next.show()
         sheet = next
     }
 
     private fun attempt(action: () -> Unit) {
-        runCatching(action).onFailure { say(R.string.cannot_do) }
+        runCatching(action).onFailure {
+            Log.w("Launcher", "Action failed", it)
+            say(if (it is ActivityNotFoundException) R.string.no_app_for_this else R.string.cannot_do)
+        }
     }
 
     /** Swiping down is out of reach for screen readers, so search is an action too. */
@@ -699,6 +845,10 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         }
     }
 
+    /** It was removed or switched off a moment ago. */
+    private fun sayUnavailable(app: AppEntry) =
+        Toast.makeText(this, getString(R.string.app_unavailable, app.label), Toast.LENGTH_SHORT).show()
+
     private fun say(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     private companion object {
@@ -706,6 +856,12 @@ class HomeActivity : Activity(), LetterStrip.Listener {
         const val REQUEST_EXPORT = 1
         const val REQUEST_IMPORT = 2
         const val REQUEST_HOME_FROM_SETTINGS = 3
+
+        const val STATE_ALL_APPS = "allApps"
+        const val STATE_ORDERING = "ordering"
+        const val STATE_SETTINGS = "settings"
+
+        const val NOTICE_MS = 6000
 
         /** Far more than any export. Keeps a wrong, huge file out of memory. */
         const val MAX_IMPORT_BYTES = 1_000_000

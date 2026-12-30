@@ -3,6 +3,9 @@ package io.github.meldgrove.launcher
 import android.content.Context
 import android.content.SharedPreferences
 
+/** Gestures that nothing on the screen would show otherwise. */
+enum class Tip { SEARCH, SETTINGS }
+
 /** The settings, saved on the phone only. Unreadable data counts as empty. */
 class Store(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
@@ -28,10 +31,33 @@ class Store(context: Context) {
             for (shortcut in Shortcut.entries) write(nameOf(shortcut), listOfNotNull(value.shortcuts[shortcut]))
         }
 
+    /** What was saved before the last import. Any later change drops it. */
+    var beforeImport: LauncherSettings? = null
+        private set
+
+    fun import(new: LauncherSettings) {
+        val before = settings
+        settings = new
+        beforeImport = before
+    }
+
+    fun undoImport() {
+        beforeImport?.let { settings = it }
+        beforeImport = null
+    }
+
+    /** Whether the user has done what [tip] explains, so it need not be shown any more. */
+    fun knows(tip: Tip): Boolean = runCatching { prefs.getBoolean(nameOf(tip), false) }.getOrDefault(false)
+
+    fun learned(tip: Tip) {
+        if (!knows(tip)) prefs.edit().putBoolean(nameOf(tip), true).apply()
+    }
+
     /** The app the user has chosen for [shortcut], if any. */
     fun chosen(shortcut: Shortcut): AppKey? = read(nameOf(shortcut)).firstOrNull()
 
-    fun choose(shortcut: Shortcut, key: AppKey) = write(nameOf(shortcut), listOf(key))
+    /** Null goes back to the only fitting app, or to asking. */
+    fun choose(shortcut: Shortcut, key: AppKey?) = write(nameOf(shortcut), listOfNotNull(key))
 
     fun addFavorite(key: AppKey) {
         favorites = favorites - key + key
@@ -45,8 +71,8 @@ class Store(context: Context) {
         favorites = reordered(favorites, shown)
     }
 
+    /** A hidden favorite keeps its place for when it is shown again. */
     fun hide(key: AppKey) {
-        removeFavorite(key)
         hidden = hidden - key + key
     }
 
@@ -65,10 +91,14 @@ class Store(context: Context) {
         AppKey.decodeList(runCatching { prefs.getString(name, null) }.getOrNull())
 
     private fun write(name: String, keys: List<AppKey>) {
+        if (keys == read(name)) return
+        beforeImport = null
         prefs.edit().putString(name, AppKey.encodeList(keys)).apply()
     }
 
     private fun nameOf(shortcut: Shortcut) = shortcut.name.lowercase()
+
+    private fun nameOf(tip: Tip) = "knows_" + tip.name.lowercase()
 
     private companion object {
         const val FAVORITES = "favorites"

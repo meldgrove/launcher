@@ -10,16 +10,26 @@
 - **The list moves to the thumb.** While sliding, a letter's apps line up with
   the finger, moved up only as far as needed to show all of them. The list
   therefore starts level with the first letter, not at the top.
-- **Pulling down changes the page.** On the home page it opens the search, so
-  the page itself needs no search bar. At the top of the list it goes home, but
-  only when pulled past the top: arriving there must not leave the page, or the
-  favorites at the top could not be used.
+- **Pulling changes the page.** On the home page, down opens the search, so
+  the page itself needs no search bar, and up opens all apps, as in many
+  launchers. At the top of the list it goes home, but only when pulled past the
+  top: arriving there must not leave the page, or the favorites at the top could
+  not be used.
 - **Nothing needs a gesture.** Screen readers get actions to search from the home
   page and to move favorites up or down, and the back gesture always goes home.
 - **Leaving goes one step back.** In a sheet opened from the settings, the back
   gesture, the arrow and a tap beside it all return to the sheet before. After
   choosing something, or coming back from a system screen, the settings are
   open again with the new state. Only the home button closes everything.
+- **Tips go away once used.** Searching and the settings open with gestures that
+  nothing on the page shows. A line on the home page names each one until it has
+  been used once.
+- **A mistake can be taken back.** Hiding an app offers to undo it for a few
+  seconds, and a hidden favorite keeps its place for when it is shown again.
+  The state before an import stays in memory until something else is changed.
+- **Only the options of an app close with the screen,** since they may name a
+  private app. Settings stay open, also when the phone switches between light
+  and dark.
 - **Icons in one color, plain background.** Apps with a symbol for themed icons
   show it in one color, all others their icon in grey. The names lead, the page
   stays calm.
