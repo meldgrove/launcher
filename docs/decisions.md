@@ -18,3 +18,12 @@
   there and green only fills the shapes behind white text.
 - **The signing key never reaches the build.** Gradle and its plugins build an
   unsigned APK in one job of the release workflow; a separate job signs it.
+- **Private apps stay separate.** They are not among search results and cannot
+  become favorites, and locking takes their names off the screen at once. If
+  Android is set to hide Private Space while locked, the entry is hidden too,
+  and only a search for its full name finds it.
+- **A broken launcher locks people out.** Unreadable saved data counts as empty,
+  a profile that fails to load is skipped, and an app that is gone gives a
+  message. Favorites of uninstalled apps are removed; favorites that are
+  only missing for now, for example during an update, keep their place.
+- **Portrait only,** like the system's home screen: the letters need the height.
